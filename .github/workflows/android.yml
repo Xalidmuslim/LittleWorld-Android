@@ -2,7 +2,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'develop/v0.2.0']
     paths:
       - '**.gd'
       - '**.py'
@@ -73,6 +73,12 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/smoke.gd 2>&1 | tee "$RUNNER_TEMP/smoke.log"
           grep -F 'Smoke failures: 0' "$RUNNER_TEMP/smoke.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/smoke.log"; then exit 1; fi
+      - name: V2 regression tests
+        run: |
+          set -euo pipefail
+          timeout 90 godot --headless --path . --script res://tests/v2.gd 2>&1 | tee "$RUNNER_TEMP/v2.log"
+          grep -F 'V2 failures: 0' "$RUNNER_TEMP/v2.log"
+          if grep -E 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/v2.log"; then exit 1; fi
       - name: Build and verify APK
         run: |
           set -euo pipefail

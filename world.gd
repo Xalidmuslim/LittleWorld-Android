@@ -1,12 +1,12 @@
 extends SubViewportContainer
 # Low-poly miniature world; actual 3D meshes, orthographic camera, no downloaded art.
 const SKY = Color("e6f0ed")
-const GRASS = Color("83b47e")
-const SAND = Color("e8cfa7")
-const CREAM = Color("fff0d6")
+const GRASS = Color("8ebd91")
+const SAND = Color("e9cfaa")
+const CREAM = Color("f5e4ce")
 const WOOD = Color("a98268")
-const ROSE = Color("d38f86")
-const BLUE = Color("87b8c5")
+const ROSE = Color("c98c89")
+const BLUE = Color("87b9bd")
 var viewport: SubViewport
 var stage: Node3D
 var camera: Camera3D
@@ -19,7 +19,7 @@ var active_prop: Node3D
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stretch = true
-	stretch_shrink = 1
+	stretch_shrink = 2
 	viewport = SubViewport.new()
 	viewport.size = Vector2i(640, 360)
 	viewport.own_world_3d = true
@@ -157,7 +157,7 @@ func build(index: int):
 	env.background_color = SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.7,0.75,0.78)
-	env.ambient_light_energy = 0.28
+	env.ambient_light_energy = 0.34
 	env_node.environment = env
 	stage.add_child(env_node)
 	camera = Camera3D.new()
@@ -170,6 +170,7 @@ func build(index: int):
 	light.rotation_degrees = Vector3(-48,-35,0)
 	light.light_energy = 0.54
 	light.shadow_enabled = true
+	light.directional_shadow_max_distance = 28.0
 	stage.add_child(light)
 	if index == -1:
 		map_scene()

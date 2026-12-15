@@ -55,7 +55,9 @@ jobs:
           if [[ -n "$LITTLEWORLD_SIGNING_KEY_B64" ]]; then
             printf %s "$LITTLEWORLD_SIGNING_KEY_B64" | base64 --decode > "$ks"
             chmod 600 "$ks"
+            echo "Signing: configured persistent key"
           elif [[ ! -f "$ks" ]]; then
+            echo "Signing: temporary preview key; not for in-place upgrades"
             keytool -genkeypair -noprompt -keystore "$ks" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
           fi
           cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<SETTINGS
@@ -103,7 +105,7 @@ jobs:
           mkdir -p "$VISUAL_DIR" "$XDG_DATA_HOME"
           timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' /usr/bin/time -v godot --path . --rendering-method gl_compatibility --script res://tests/visual.gd 2>&1 | tee "$RUNNER_TEMP/visual.log"
           grep -F 'Visual failures: 0' "$RUNNER_TEMP/visual.log"
-          test "$(find "$VISUAL_DIR" -name '*.png' | wc -l)" -eq 10
+          test "$(find "$VISUAL_DIR" -name '*.png' | wc -l)" -eq 18
           if grep -E 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/visual.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -115,20 +117,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/output"
-          apk="$RUNNER_TEMP/output/LittleWorld-v0.2.0-arm64.apk"
+          apk="$RUNNER_TEMP/output/LittleWorld-v0.3.0-arm64.apk"
           timeout 300 godot --headless --path . --export-debug Android "$apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
           test -s "$apk"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/export.log"; then exit 1; fi
           tools="$ANDROID_HOME/build-tools/34.0.0"
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/badging.log"
-          grep -F "package: name='com.littleworld.kids.preview'" "$RUNNER_TEMP/badging.log"
+          grep -F "package: name='com.littleworld.kids.v3preview'" "$RUNNER_TEMP/badging.log"
           grep -F "arm64-v8a" "$RUNNER_TEMP/badging.log"
           "$tools/aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/permissions.log"
           if grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/permissions.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: LittleWorld-Android-v0.2.0
+          name: LittleWorld-Android-v0.3.0
           path: ${{ runner.temp }}/output/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

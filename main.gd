@@ -1,13 +1,13 @@
 extends Control
 const DATA = preload("res://game_data.gd")
 const DRAWING = preload("res://drawing.gd")
-const WORLD = preload("res://world.gd")
+const WORLD = preload("res://play_world.gd")
 const PROGRESS = preload("res://progress.gd")
 const DRAG_TILE = preload("res://drag_tile.gd")
 const ACTIVITIES = preload("res://activities.gd")
-const BG = Color("faf4e9")
-const INK = Color("4d5650")
-const GREEN = Color("dce9d5")
+const BG = Color("f7efe0")
+const INK = Color("51443d")
+const GREEN = Color("dce8c9")
 var body: VBoxContainer
 var audio: AudioStreamPlayer
 var screen = "menu"
@@ -48,6 +48,8 @@ var activity_buttons: Array[Button] = []
 var activity_target
 var activity_counter: Label
 var activity_mode = false
+var free_caption: Label
+var gallery_page = 0
 
 func _ready():
 	audio = AudioStreamPlayer.new()
@@ -70,12 +72,13 @@ func _ready():
 	world.name = "WorldLayer"
 	add_child(world)
 	world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	world.reacted.connect(on_world_reacted)
 	menu()
 
 func _process(delta):
 	if paused_session:
 		return
-	if screen in ["menu", "quiz", "memory", "puzzle", "paint", "done", "activity"]:
+	if screen in ["menu", "quiz", "memory", "puzzle", "paint", "done", "activity", "free", "gallery", "art_view"]:
 		elapsed += delta
 		autosave += delta
 		if limit_minutes > 0 and elapsed >= limit_minutes * 60:
@@ -150,7 +153,7 @@ func reset_screen(next: String):
 		add_child(background)
 		background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		move_child(background, 0)
-	world.visible = next in ["menu","quiz","activity","memory","puzzle","paint","done"]
+	world.visible = next in ["menu","quiz","activity","memory","puzzle","paint","done","free"]
 	if world.visible:
 		world.build(-1 if next == "menu" else zone_index)
 	body = VBoxContainer.new()
@@ -170,6 +173,8 @@ func label(text: String, font_size = 30) -> Label:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", INK)
+	l.add_theme_color_override("font_outline_color", Color("fff7e5"))
+	l.add_theme_constant_override("outline_size", 4)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -265,7 +270,7 @@ func menu():
 			space.add_theme_stylebox_override("normal",style(Color(1,1,1,0),20,false))
 			space.add_theme_stylebox_override("hover",style(Color(1,1,1,0.06),20,false))
 			space.add_theme_stylebox_override("pressed",style(Color(1,1,1,0.14),20,false))
-			space.pressed.connect(enter_zone.bind(i))
+			space.pressed.connect(free_play.bind(i))
 			cell.add_child(space)
 			var b = button(z["title"], Color(z["color"]), Vector2(150,68))
 			b.icon = tex(z["icon"])
@@ -273,7 +278,7 @@ func menu():
 			b.add_theme_font_size_override("font_size", 22)
 			b.add_theme_constant_override("icon_max_width", 48)
 			cell.add_child(b)
-			b.pressed.connect(enter_zone.bind(i))
+			b.pressed.connect(free_play.bind(i))
 			var spacer = Control.new()
 			spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			spacer.custom_minimum_size = Vector2(0,12)
@@ -526,7 +531,13 @@ func place_piece(i: int):
 
 func start_paint():
 	reset_screen("paint")
-	header("Рисование")
+	var h = header("Рисование")
+	var archive = button("Сохранить",GREEN,Vector2(150,62))
+	archive.pressed.connect(archive_current_art)
+	h.add_child(archive)
+	var gallery = button("Галерея",Color("eee2d0"),Vector2(130,62))
+	gallery.pressed.connect(show_gallery.bind(0))
+	h.add_child(gallery)
 	drawing = DRAWING.new()
 	drawing.custom_minimum_size = Vector2(400, 270)
 	drawing.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -751,7 +762,7 @@ func show_activity():
 	var items = row(true)
 	activity_buttons.clear()
 	var visible_items: Array = task["items"].duplicate()
-	# Level zero keeps a small number of distractors but never removes required items.
+	var shown_wrong = 0
 	for i in range(visible_items.size()):
 		var id = visible_items[i]
 		var b = tile("",tex(id),Color(z["color"]),Vector2(145,140))
@@ -760,6 +771,10 @@ func show_activity():
 		b.pressed.connect(apply_activity_item.bind(i))
 		items.add_child(b)
 		activity_buttons.append(b)
+		if id != task["answer"]:
+			shown_wrong += 1
+			if skill_level() == 0 and shown_wrong > 1:
+				b.hide()
 		if i in activity_used:
 			b.disabled = true
 			b.modulate.a = 0.0
@@ -821,3 +836,130 @@ func drop_piece(data: Dictionary, slot: int):
 		return
 	select_piece(source)
 	place_piece(slot)
+
+func free_play(index: int):
+	if index < 0 or index >= DATA.ZONES.size():
+		return
+	if limit_minutes > 0 and elapsed >= limit_minutes*60:
+		rest()
+		return
+	zone_index = index
+	reset_screen("free")
+	world.begin_free(index)
+	var h = header(DATA.ZONES[index]["title"])
+	var go = button("Задания",GREEN,Vector2(170,64))
+	go.pressed.connect(enter_zone.bind(index))
+	h.add_child(go)
+	var area = Control.new()
+	area.mouse_filter = Control.MOUSE_FILTER_STOP
+	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(area)
+	area.gui_input.connect(on_free_input.bind(area))
+	var footer = row(true)
+	free_caption = label("Потрогай предметы!",30)
+	free_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(free_caption)
+	var speak_button = button("↻",Color("eee2d0"),Vector2(82,60))
+	speak_button.pressed.connect(say.bind("free_play"))
+	footer.add_child(speak_button)
+	if index == 5:
+		var gallery_button = button("Галерея",GREEN,Vector2(150,60))
+		gallery_button.pressed.connect(show_gallery.bind(0))
+		footer.add_child(gallery_button)
+	say("free_play")
+
+func on_free_input(event: InputEvent, area: Control):
+	# Godot's mouse emulation from touch is enabled in project.godot.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		var point = area.get_global_transform()*event.position
+		var rect = world.get_global_rect()
+		if rect.size.x > 0 and rect.size.y > 0:
+			world.interact_at((point-rect.position)/rect.size)
+		area.accept_event()
+
+func on_world_reacted(sound: String, caption: String):
+	if screen != "free":
+		return
+	sfx(sound)
+	if is_instance_valid(free_caption):
+		free_caption.text = caption
+		bounce(free_caption)
+
+func archive_current_art():
+	if screen != "paint" or not is_instance_valid(drawing):
+		return
+	var path = drawing.archive_art()
+	if not path.is_empty():
+		sfx("success")
+		say("art_saved")
+	else:
+		say("art_full")
+
+func gallery_files() -> Array:
+	var paths: Array = []
+	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("user://gallery")):
+		return paths
+	for filename in DirAccess.get_files_at("user://gallery"):
+		if filename.ends_with(".png"):
+			paths.append("user://gallery/"+filename)
+	paths.sort()
+	paths.reverse()
+	return paths
+
+func show_gallery(page: int = 0):
+	if limit_minutes > 0 and elapsed >= limit_minutes*60:
+		rest()
+		return
+	reset_screen("gallery")
+	var paths = gallery_files()
+	var max_page = maxi(0,ceili(float(paths.size())/6.0)-1)
+	gallery_page = clampi(page,0,max_page)
+	var h = header("Мои рисунки")
+	var paint = button("Рисовать",GREEN,Vector2(155,62))
+	paint.pressed.connect(start_zone.bind(5))
+	h.add_child(paint)
+	if paths.is_empty():
+		var empty = label("Здесь будут твои рисунки",32)
+		empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body.add_child(empty)
+	else:
+		for y in range(2):
+			var line = row(true)
+			line.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			for x in range(3):
+				var i = gallery_page*6+y*3+x
+				if i >= paths.size():
+					continue
+				var img = Image.load_from_file(paths[i])
+				if img == null or img.is_empty():
+					continue
+				img.resize(320,180,Image.INTERPOLATE_BILINEAR)
+				var b = tile("",ImageTexture.create_from_image(img),Color("eee2d0"),Vector2(250,160))
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.pressed.connect(view_art.bind(paths[i]))
+				line.add_child(b)
+	var nav = row(true)
+	var prev = button("←",Color("eee2d0"),Vector2(90,60))
+	prev.disabled = gallery_page == 0
+	prev.pressed.connect(show_gallery.bind(gallery_page-1))
+	nav.add_child(prev)
+	nav.add_child(label("%d / %d" % [gallery_page+1,max_page+1],26))
+	var nxt = button("→",Color("eee2d0"),Vector2(90,60))
+	nxt.disabled = gallery_page == max_page
+	nxt.pressed.connect(show_gallery.bind(gallery_page+1))
+	nav.add_child(nxt)
+
+func view_art(path: String):
+	if not gallery_files().has(path):
+		return
+	var img = Image.load_from_file(path)
+	if img == null or img.is_empty():
+		return
+	reset_screen("art_view")
+	var h = header("Твой рисунок")
+	var back = button("Галерея",GREEN,Vector2(150,62))
+	back.pressed.connect(show_gallery.bind(gallery_page))
+	h.add_child(back)
+	var art = picture(ImageTexture.create_from_image(img),Vector2(320,200))
+	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(art)

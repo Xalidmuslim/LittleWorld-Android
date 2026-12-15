@@ -49,6 +49,33 @@ func run():
 		await create_timer(0.2).timeout
 		await capture("zone-%02d" % index)
 		game.menu()
+	for index in range(8):
+		game.free_play(index)
+		await create_timer(0.25).timeout
+		await capture("free-%02d" % index)
+		var item = game.world.interactives[0]
+		var point = game.world.projected(item)/Vector2(game.world.viewport.size)
+		if game.world.pick_at(point).is_empty():
+			failures += 1
+		var count = game.world.interaction_count
+		var rect = game.world.get_global_rect()
+		var pos = rect.position+point*rect.size
+		var touch = InputEventMouseButton.new()
+		touch.button_index = MOUSE_BUTTON_LEFT
+		touch.position = pos
+		touch.pressed = true
+		Input.parse_input_event(touch)
+		await process_frame
+		var release = InputEventMouseButton.new()
+		release.button_index = MOUSE_BUTTON_LEFT
+		release.position = pos
+		release.pressed = false
+		Input.parse_input_event(release)
+		await process_frame
+		if game.world.interaction_count != count+1:
+			print("FAIL: free zone pointer routing ",index)
+			failures += 1
+		game.menu()
 	game.start_zone(5)
 	await process_frame
 	var pad = game.drawing

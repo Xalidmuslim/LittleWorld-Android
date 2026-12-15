@@ -126,15 +126,28 @@ func bucket(start: Vector2i, color: Color):
 	var old = bitmap.get_pixelv(start)
 	if old.is_equal_approx(color) or old.is_equal_approx(OUTLINE):
 		return
-	# Bounded flood fill; pixels are marked before enqueueing.
+	# Scanline flood fill: contiguous rows in bulk, bounded by the fixed image.
 	var stack: Array[Vector2i] = [start]
-	bitmap.set_pixelv(start,color)
 	while not stack.is_empty():
 		var p = stack.pop_back()
-		for q in [p+Vector2i.LEFT,p+Vector2i.RIGHT,p+Vector2i.UP,p+Vector2i.DOWN]:
-			if q.x >= 0 and q.x < W and q.y >= 0 and q.y < H and bitmap.get_pixelv(q).is_equal_approx(old):
-				bitmap.set_pixelv(q,color)
-				stack.append(q)
+		if not bitmap.get_pixelv(p).is_equal_approx(old):
+			continue
+		var left = p.x
+		var right = p.x
+		while left > 0 and bitmap.get_pixel(left-1,p.y).is_equal_approx(old):
+			left -= 1
+		while right < W-1 and bitmap.get_pixel(right+1,p.y).is_equal_approx(old):
+			right += 1
+		bitmap.fill_rect(Rect2i(left,p.y,right-left+1,1),color)
+		for y in [p.y-1,p.y+1]:
+			if y < 0 or y >= H:
+				continue
+			var in_run = false
+			for x in range(left,right+1):
+				var match_color = bitmap.get_pixel(x,y).is_equal_approx(old)
+				if match_color and not in_run:
+					stack.append(Vector2i(x,y))
+				in_run = match_color
 
 func outline_circle(center: Vector2i,radius: int):
 	var prev = center+Vector2i(radius,0)
@@ -207,3 +220,25 @@ func save_art() -> Error:
 	if err == OK:
 		dirty = false
 	return err
+
+func archive_art() -> String:
+	if bitmap == null or not painted:
+		return ""
+	var folder = "user://gallery"
+	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder)) != OK:
+		return ""
+	# Never silently delete drawings when capacity is reached.
+	if DirAccess.get_files_at(folder).size() >= 100:
+		return ""
+	var stamp = str(int(Time.get_unix_time_from_system()*1000.0))
+	var path = folder+"/"+stamp+".png"
+	var suffix = 1
+	while FileAccess.file_exists(path):
+		path = folder+"/"+stamp+"_"+str(suffix)+".png"
+		suffix += 1
+	var temp = path+".tmp"
+	if bitmap.save_png(temp) != OK:
+		return ""
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(path)) != OK:
+		return ""
+	return path

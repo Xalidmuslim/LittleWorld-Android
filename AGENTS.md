@@ -1,0 +1,2 @@
+# Project rules
+Preserve Godot 4.4.1 and offline functionality. No advertising, purchases, telemetry, accounts, network permission, or music. Preserve all eight zones and local Russian voice. Generate assets before importing. Run content tests and headless smoke tests before building. Do not claim Android performance or device testing without measurements. Never commit signing secrets.

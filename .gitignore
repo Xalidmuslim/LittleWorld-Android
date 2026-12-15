@@ -1,0 +1,8 @@
+.godot/
+__pycache__/
+*.apk
+*.keystore
+voice/
+assets/
+game.json
+game_data.gd

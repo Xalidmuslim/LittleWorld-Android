@@ -44,6 +44,7 @@ func run():
 	var ms = float(Time.get_ticks_usec()-start)/120000.0
 	print("Software desktop map mean frame interval ms: ",ms)
 	print("Godot static memory bytes: ",Performance.get_monitor(Performance.MEMORY_STATIC))
+	print("Map draw calls: ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	for index in range(8):
 		game.enter_zone(index)
 		await create_timer(0.2).timeout

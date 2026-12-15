@@ -46,6 +46,7 @@ jobs:
       - name: Configure SDK and test signature
         env:
           LITTLEWORLD_SIGNING_KEY_B64: ${{ secrets.LITTLEWORLD_SIGNING_KEY_B64 }}
+          LITTLEWORLD_SIGNING_PASSWORD: ${{ secrets.LITTLEWORLD_SIGNING_PASSWORD }}
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?Android SDK missing}"
@@ -68,8 +69,23 @@ jobs:
           export/android/debug_keystore = "$ks"
           SETTINGS
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$ks" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          if [[ -n "$LITTLEWORLD_SIGNING_KEY_B64" && -n "$LITTLEWORLD_SIGNING_PASSWORD" ]]; then
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=littleworld" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=$LITTLEWORLD_SIGNING_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          fi
+      - name: Prepare offline signing utility
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/offline-signing"
+          cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" "$RUNNER_TEMP/offline-signing/apksigner.jar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-signing-tool
+          path: ${{ runner.temp }}/offline-signing/apksigner.jar
+          if-no-files-found: error
       - name: Import project
         run: |
           set -euo pipefail
@@ -125,20 +141,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/output"
-          apk="$RUNNER_TEMP/output/LittleWorld-v0.3.0-arm64.apk"
+          apk="$RUNNER_TEMP/output/LittleWorld-v0.4.0-arm64.apk"
           timeout 300 godot --headless --path . --export-debug Android "$apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
           test -s "$apk"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/export.log"; then exit 1; fi
           tools="$ANDROID_HOME/build-tools/34.0.0"
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/badging.log"
-          grep -F "package: name='com.littleworld.kids.v3preview'" "$RUNNER_TEMP/badging.log"
+          grep -F "package: name='com.littleworld.kids.world'" "$RUNNER_TEMP/badging.log"
           grep -F "arm64-v8a" "$RUNNER_TEMP/badging.log"
           "$tools/aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/permissions.log"
           if grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/permissions.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: LittleWorld-Android-v0.3.0
+          name: LittleWorld-Android-v0.4.0
           path: ${{ runner.temp }}/output/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

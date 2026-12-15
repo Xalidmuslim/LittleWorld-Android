@@ -1,7 +1,8 @@
 extends Control
 const DATA = preload("res://game_data.gd")
 const DRAWING = preload("res://drawing.gd")
-const WORLD = preload("res://play_world.gd")
+const WORLD = preload("res://finished_world.gd")
+const BACKUP = preload("res://backup.gd")
 const PROGRESS = preload("res://progress.gd")
 const DRAG_TILE = preload("res://drag_tile.gd")
 const ACTIVITIES = preload("res://activities.gd")
@@ -50,6 +51,7 @@ var activity_counter: Label
 var activity_mode = false
 var free_caption: Label
 var gallery_page = 0
+var backup_caption: Label
 
 func _ready():
 	audio = AudioStreamPlayer.new()
@@ -153,9 +155,15 @@ func reset_screen(next: String):
 		add_child(background)
 		background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		move_child(background, 0)
-	world.visible = next in ["menu","quiz","activity","memory","puzzle","paint","done","free"]
-	if world.visible:
+	world.visible = next in ["menu","quiz","activity","memory","puzzle","done","free"]
+	world.set_process(world.visible)
+	if world.visible and next != "free":
 		world.build(-1 if next == "menu" else zone_index)
+	elif not world.visible:
+		world.release_scene()
+	# Bound cached audio; active streams retain their own resource references.
+	if clips.size() > 20:
+		clips.clear()
 	body = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 14)
 	add_child(body)
@@ -623,6 +631,9 @@ func parent_settings():
 	var reset = button("Начать новую сессию")
 	reset.pressed.connect(new_session)
 	body.add_child(reset)
+	var backup = button("Резервная копия и перенос")
+	backup.pressed.connect(backup_screen)
+	body.add_child(backup)
 	var back = button("Вернуться в игру", Color("eee2d0"))
 	back.pressed.connect(menu)
 	body.add_child(back)
@@ -859,22 +870,43 @@ func free_play(index: int):
 	free_caption = label("Потрогай предметы!",30)
 	free_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(free_caption)
-	var speak_button = button("↻",Color("eee2d0"),Vector2(82,60))
+	var restart = button("↻",Color("eee2d0"),Vector2(82,60))
+	restart.tooltip_text = "Сначала"
+	restart.pressed.connect(free_play.bind(index))
+	footer.add_child(restart)
+	var speak_button = button("?",Color("eee2d0"),Vector2(82,60))
 	speak_button.pressed.connect(say.bind("free_play"))
 	footer.add_child(speak_button)
 	if index == 5:
 		var gallery_button = button("Галерея",GREEN,Vector2(150,60))
 		gallery_button.pressed.connect(show_gallery.bind(0))
 		footer.add_child(gallery_button)
-	say("free_play")
+	if index in [2,4]:
+		say("free_sort")
+	elif index == 6:
+		say("free_memory")
+	elif index == 3:
+		say("free_garden")
+	else:
+		say("free_play")
 
 func on_free_input(event: InputEvent, area: Control):
-	# Godot's mouse emulation from touch is enabled in project.godot.
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+	# A single emulated mouse stream supports touch and desktop input.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var point = area.get_global_transform()*event.position
 		var rect = world.get_global_rect()
 		if rect.size.x > 0 and rect.size.y > 0:
-			world.interact_at((point-rect.position)/rect.size)
+			var normalized = (point-rect.position)/rect.size
+			if event.pressed:
+				world.pointer_down(normalized)
+			else:
+				world.pointer_up(normalized)
+		area.accept_event()
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		var rect = world.get_global_rect()
+		if rect.size.x > 0 and rect.size.y > 0:
+			var point = area.get_global_transform()*event.position
+			world.pointer_move((point-rect.position)/rect.size)
 		area.accept_event()
 
 func on_world_reacted(sound: String, caption: String):
@@ -963,3 +995,92 @@ func view_art(path: String):
 	var art = picture(ImageTexture.create_from_image(img),Vector2(320,200))
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(art)
+
+func save_backup(path: String) -> Error:
+	if screen == "paint" and is_instance_valid(drawing):
+		drawing.save_art()
+	save_progress()
+	return BACKUP.backup(path)
+
+func restore_backup(path: String) -> Error:
+	var result = BACKUP.restore(path)
+	var err: Error = result["error"]
+	if err != OK:
+		return err
+	var state: Dictionary = result["state"]
+	elapsed = state["elapsed"]
+	limit_minutes = state["limit"]
+	mute = state["mute"]
+	completed = state["completed"]
+	levels = state["levels"]
+	save_settings()
+	return OK
+
+func backup_screen():
+	reset_screen("backup")
+	header("Резервная копия", false)
+	body.add_child(label("Сохраните прогресс и рисунки в ZIP-файле",30))
+	var make = button("Сохранить копию",GREEN,Vector2(200,70))
+	make.pressed.connect(choose_backup_file.bind(true))
+	body.add_child(make)
+	var load_button = button("Восстановить из ZIP",Color("eee2d0"),Vector2(200,70))
+	load_button.pressed.connect(choose_backup_file.bind(false))
+	body.add_child(load_button)
+	backup_caption = label("Копия хранится локально. Интернет не нужен.",23)
+	backup_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(backup_caption)
+	var back = button("Назад",Color("eee2d0"))
+	back.pressed.connect(parent_settings)
+	body.add_child(back)
+
+func choose_backup_file(saving: bool):
+	if screen != "backup":
+		return
+	var dialog = FileDialog.new()
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.use_native_dialog = true
+	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if saving else FileDialog.FILE_MODE_OPEN_FILE
+	dialog.title = "Сохранить копию" if saving else "Выбрать резервную копию"
+	dialog.filters = PackedStringArray(["*.zip ; ZIP ; application/zip"])
+	if saving:
+		dialog.current_file = "LittleWorld-backup.zip"
+	add_child(dialog)
+	dialog.file_selected.connect(func(path):
+		if screen == "backup":
+			if saving:
+				backup_to_selected(path)
+			else:
+				confirm_restore(path)
+		dialog.queue_free()
+	)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered_ratio(0.85)
+
+func backup_to_selected(path: String):
+	var local = "user://LittleWorld-backup.zip"
+	var err = save_backup(local)
+	if err == OK:
+		var out = FileAccess.open(path,FileAccess.WRITE)
+		if out == null:
+			err = FileAccess.get_open_error()
+		else:
+			out.store_buffer(FileAccess.get_file_as_bytes(local))
+			out.flush()
+			err = out.get_error()
+			out.close()
+	if is_instance_valid(backup_caption):
+		backup_caption.text = "Копия сохранена." if err == OK else "Не удалось записать выбранный файл. Локальная копия остаётся в приложении."
+
+func confirm_restore(path: String):
+	var dialog = ConfirmationDialog.new()
+	dialog.title = "Восстановить прогресс?"
+	dialog.dialog_text = "Прогресс и настройки будут взяты из копии. Существующие рисунки не удаляются."
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		if screen == "backup":
+			var err = restore_backup(path)
+			backup_caption.text = "Копия восстановлена." if err == OK else "Не удалось прочитать копию. Проверьте ZIP-файл."
+		dialog.queue_free()
+	)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()

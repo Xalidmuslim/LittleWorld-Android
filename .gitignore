@@ -6,3 +6,6 @@ voice/
 assets/
 game.json
 game_data.gd
+
+sfx/
+visual-results/

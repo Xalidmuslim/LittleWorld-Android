@@ -57,5 +57,7 @@ zone('paint','Рисование','paint','#f3dfe7')
 zone('memory','Найди пару','cards','#dceee6')
 zone('pet','Мой питомец','rabbit','#f2e3d3',[('Зайка проголодался. Чем его угостим?',['soap','carrot','toy'],'carrot'),('Зайка хочет пить. Дадим ему воду.',['water','bed','toy'],'water'),('Зайке пора спать. Где его кроватка?',['cup','bed','carrot'],'bed')])
 (P/'game.json').write_text(json.dumps({'zones':zones},ensure_ascii=False,indent=2))
-for key,value in voices.items():
- subprocess.run(['espeak','-v','ru','-s','135','-p','57','-a','65','-w',str(V/f'{key}.wav'),value],check=True)
+from v2_assets import add_v2, speak, sounds
+add_v2(make,ell,rect,path,line,voices)
+speak(voices)
+sounds()

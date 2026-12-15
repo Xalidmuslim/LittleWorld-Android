@@ -1,8 +1,10 @@
 config_version=5
 [application]
 config/name="Маленький мир"
+config/version="0.2.0"
 run/main_scene="res://Main.tscn"
 config/quit_on_go_back=false
+run/max_fps=60
 config/icon="res://assets/rabbit.svg"
 [display]
 window/size/viewport_width=1280

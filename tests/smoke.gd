@@ -29,19 +29,23 @@ func run():
 	await create_timer(1.9).timeout
 	require(game.question_index == 1, "Correct answer advances once")
 	game.start_zone(4)
-	for i in range(4):
+	for i in range(game.puzzle_order.size()):
 		var slot = game.puzzle_order[i]
 		game.select_piece(i)
 		game.place_piece(slot)
-	require(game.screen == "done", "Four correct pieces finish puzzle")
+	require(game.screen == "done", "All correct pieces finish puzzle")
 	game.start_zone(6)
-	for v in ["apple", "rabbit", "orange"]:
+	var unique_values = []
+	for v in game.memory_values:
+		if v not in unique_values:
+			unique_values.append(v)
+	for v in unique_values:
 		var a = game.memory_values.find(v)
 		var b = game.memory_values.rfind(v)
 		game.flip(a)
 		game.flip(b)
 		await create_timer(1.05).timeout
-	require(game.screen == "done", "All three pairs finish memory game")
+	require(game.screen == "done", "All pairs finish memory game")
 	game.start_zone(5)
 	game.set_ink(Color.RED)
 	require(game.drawing.ink == Color.RED, "Drawing color changes")

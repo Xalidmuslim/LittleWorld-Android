@@ -24,7 +24,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y espeak
+          sudo apt-get install -y rhvoice rhvoice-russian xvfb libgl1-mesa-dri
+          command -v RHVoice-test
           mkdir -p assets voice
           python3 make_assets.py
           python3 -c 'from pathlib import Path; import json; Path("game_data.gd").write_text("extends RefCounted\nconst ZONES = "+json.dumps(json.loads(Path("game.json").read_text())["zones"],ensure_ascii=False,indent=2)+"\n")'
@@ -42,14 +43,19 @@ jobs:
           "$tmp/godot" --version
           curl --fail --location --retry 3 "$base/Godot_v4.4.1-stable_export_templates.tpz" -o "$tmp/templates.tpz"
           unzip -jo "$tmp/templates.tpz" 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d "$HOME/.local/share/godot/export_templates/4.4.1.stable"
-      - name: Configure SDK and temporary debug signature
+      - name: Configure SDK and test signature
+        env:
+          LITTLEWORLD_SIGNING_KEY_B64: ${{ secrets.LITTLEWORLD_SIGNING_KEY_B64 }}
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?Android SDK missing}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
           ks="$HOME/.android/debug.keystore"
-          if [[ ! -f "$ks" ]]; then
+          if [[ -n "$LITTLEWORLD_SIGNING_KEY_B64" ]]; then
+            printf %s "$LITTLEWORLD_SIGNING_KEY_B64" | base64 --decode > "$ks"
+            chmod 600 "$ks"
+          elif [[ ! -f "$ks" ]]; then
             keytool -genkeypair -noprompt -keystore "$ks" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
           fi
           cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<SETTINGS
@@ -79,24 +85,42 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/v2.gd 2>&1 | tee "$RUNNER_TEMP/v2.log"
           grep -F 'V2 failures: 0' "$RUNNER_TEMP/v2.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/v2.log"; then exit 1; fi
+      - name: Desktop rendering and injected touch verification
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          VISUAL_DIR: ${{ runner.temp }}/visual-results
+          XDG_DATA_HOME: ${{ runner.temp }}/visual-data
+        run: |
+          set -euo pipefail
+          mkdir -p "$VISUAL_DIR" "$XDG_DATA_HOME"
+          timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' /usr/bin/time -v godot --path . --rendering-method gl_compatibility --script res://tests/visual.gd 2>&1 | tee "$RUNNER_TEMP/visual.log"
+          grep -F 'Visual failures: 0' "$RUNNER_TEMP/visual.log"
+          test "$(find "$VISUAL_DIR" -name '*.png' | wc -l)" -eq 10
+          if grep -E 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/visual.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-results
+          path: ${{ runner.temp }}/visual-results/*.png
+          if-no-files-found: ignore
       - name: Build and verify APK
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/output"
-          apk="$RUNNER_TEMP/output/LittleWorld-v0.1.0-arm64.apk"
+          apk="$RUNNER_TEMP/output/LittleWorld-v0.2.0-arm64.apk"
           timeout 300 godot --headless --path . --export-debug Android "$apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
           test -s "$apk"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/export.log"; then exit 1; fi
           tools="$ANDROID_HOME/build-tools/34.0.0"
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/badging.log"
-          grep -F "package: name='com.littleworld.kids'" "$RUNNER_TEMP/badging.log"
+          grep -F "package: name='com.littleworld.kids.preview'" "$RUNNER_TEMP/badging.log"
           grep -F "arm64-v8a" "$RUNNER_TEMP/badging.log"
           "$tools/aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/permissions.log"
           if grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/permissions.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: LittleWorld-Android-v0.1.0
+          name: LittleWorld-Android-v0.2.0
           path: ${{ runner.temp }}/output/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

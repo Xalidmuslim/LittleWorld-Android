@@ -32,4 +32,16 @@ class AssetTest(unittest.TestCase):
   for n in re.findall(r'\btex\("([a-z0-9_]+)"\)',s): self.assertTrue((ROOT/'assets'/f'{n}.svg').exists(),n)
   for n in re.findall(r'\bsay\("([a-z0-9_]+)"\)',s): self.assertTrue((ROOT/'voice'/f'{n}.wav').exists(),n)
 
+class V2AssetsTest(unittest.TestCase):
+ def test_new_voice_and_sound_resources(self):
+  self.assertGreaterEqual(len(list((ROOT/'voice').glob('*.wav'))),43)
+  self.assertEqual(len(list((ROOT/'sfx').glob('*.wav'))),10)
+  for p in (ROOT/'sfx').glob('*.wav'):
+   with wave.open(str(p)) as w: self.assertGreater(w.getnframes(),1000)
+ def test_activity_targets(self):
+  for n in ['basket','sink','lamp','hay','hand','tree','slot_circle','slot_square','slot_triangle']:
+   self.assertTrue((ROOT/'assets'/f'{n}.svg').exists(),n)
+  for zone in ['home','farm','shapes','garden','pet']:
+   for i in range(3): self.assertTrue((ROOT/'voice'/f'act_{zone}{i}.wav').exists())
+
 if __name__=='__main__': unittest.main()

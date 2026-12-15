@@ -258,11 +258,16 @@ func menu():
 			var cell = VBoxContainer.new()
 			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			sites.add_child(cell)
-			var space = Control.new()
-			space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var space = Button.new()
+			space.focus_mode = Control.FOCUS_NONE
+			space.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			space.add_theme_stylebox_override("normal",style(Color(1,1,1,0),20,false))
+			space.add_theme_stylebox_override("hover",style(Color(1,1,1,0.06),20,false))
+			space.add_theme_stylebox_override("pressed",style(Color(1,1,1,0.14),20,false))
+			space.pressed.connect(enter_zone.bind(i))
 			cell.add_child(space)
-			var b = button(z["title"], Color(z["color"]), Vector2(150,76))
+			var b = button(z["title"], Color(z["color"]), Vector2(150,68))
 			b.icon = tex(z["icon"])
 			b.expand_icon = true
 			b.add_theme_font_size_override("font_size", 22)

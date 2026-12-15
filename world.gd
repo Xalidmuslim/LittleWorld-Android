@@ -1,7 +1,7 @@
 extends SubViewportContainer
 # Low-poly miniature world; actual 3D meshes, orthographic camera, no downloaded art.
 const SKY = Color("e6f0ed")
-const GRASS = Color("9ebd8d")
+const GRASS = Color("83b47e")
 const SAND = Color("e8cfa7")
 const CREAM = Color("fff0d6")
 const WOOD = Color("a98268")
@@ -19,7 +19,7 @@ var active_prop: Node3D
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stretch = true
-	stretch_shrink = 2
+	stretch_shrink = 1
 	viewport = SubViewport.new()
 	viewport.size = Vector2i(640, 360)
 	viewport.own_world_3d = true
@@ -33,7 +33,8 @@ func material(c: Color) -> StandardMaterial3D:
 	if not mats.has(key):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = c
-		m.roughness = 0.85
+		m.roughness = 0.93
+		m.metallic_specular = 0.12
 		mats[key] = m
 	return mats[key]
 
@@ -155,19 +156,19 @@ func build(index: int):
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("fff0dc")
-	env.ambient_light_energy = 0.85
+	env.ambient_light_color = Color(0.7,0.75,0.78)
+	env.ambient_light_energy = 0.28
 	env_node.environment = env
 	stage.add_child(env_node)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 15.0 if index == -1 else 11.0
+	camera.size = 16.0 if index == -1 else 12.0
 	stage.add_child(camera)
-	camera.look_at_from_position(Vector3(0,15,12),Vector3(0,0,0),Vector3.UP)
+	camera.look_at_from_position(Vector3(0,15,15),Vector3(0,0,0),Vector3.UP)
 	camera.current = true
 	var light = DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-48,-35,0)
-	light.light_energy = 1.2
+	light.light_energy = 0.54
 	light.shadow_enabled = true
 	stage.add_child(light)
 	if index == -1:
@@ -176,11 +177,15 @@ func build(index: int):
 		location(index)
 
 func map_scene():
-	box(Vector3(0,-0.25,0),Vector3(25,0.5,16), GRASS)
+	box(Vector3(0,-0.25,0),Vector3(30,0.5,20), GRASS)
 	box(Vector3(0,0.02,0),Vector3(23,0.05,1.8), SAND)
 	for x in [-8.4,-2.8,2.8,8.4]:
 		box(Vector3(x,0.03,0),Vector3(1.15,0.06,13.4),SAND)
-	box(Vector3(0,0.05,6.6),Vector3(25,0.1,1.3),BLUE)
+	box(Vector3(0,0.05,6.6),Vector3(30,0.1,1.3),BLUE)
+	for x in [-8.4,-2.8,2.8,8.4]:
+		box(Vector3(x,0.17,6.6),Vector3(1.7,0.28,1.65),WOOD)
+		for k in range(5):
+			box(Vector3(x-0.65+k*0.32,0.34,6.6),Vector3(0.27,0.07,1.72),Color("d8b385"))
 	for i in range(8):
 		var x = -8.4 + (i % 4) * 5.6
 		var z = -3.6 if i < 4 else 3.6
@@ -234,7 +239,19 @@ func location(index: int):
 			box(Vector3(5,0.94,-4),Vector3(2.8,0.25,1.7),CREAM)
 			cylinder(Vector3(8,0.8,-3.6),0.08,1.6,WOOD)
 			cylinder(Vector3(8,1.8,-3.6),0.48,0.6,Color("e8bd6b"),null,0.23)
-			active_prop = house(Vector3(-8,0,3.5),CREAM,ROSE,0.8)
+			box(Vector3(-6,0.12,2.8),Vector3(4.1,0.11,2.6),Color("c4d2ab"))
+			box(Vector3(-7.3,0.55,2.9),Vector3(0.9,0.9,0.85),WOOD)
+			box(Vector3(-6.3,0.55,2.9),Vector3(0.9,0.9,0.85),Color("c6a9c8"))
+			box(Vector3(-5.3,0.55,2.9),Vector3(0.9,0.9,0.85),BLUE)
+			box(Vector3(5,1.7,-6.58),Vector3(3.0,1.85,0.15),BLUE)
+			for x in [3.45,5.0,6.55]:
+				box(Vector3(x,1.7,-6.46),Vector3(0.12,1.95,0.12),CREAM)
+			box(Vector3(5,1.7,-6.46),Vector3(3.12,0.12,0.12),CREAM)
+			active_prop = node_at(Vector3(7,0,3.2))
+			box(Vector3(0,0.5,0),Vector3(2.5,1.0,1.35),ROSE,active_prop)
+			box(Vector3(0,1.05,-0.55),Vector3(2.5,0.9,0.35),ROSE,active_prop)
+			for x in [-1.12,1.12]:
+				box(Vector3(x,0.95,0),Vector3(0.35,0.65,1.25),Color("e0a7a0"),active_prop)
 		1:
 			box(Vector3(0,-0.18,0),Vector3(24,0.36,15),GRASS)
 			house(Vector3(-6,0,-3.5),ROSE,WOOD,1.4)
@@ -257,11 +274,30 @@ func location(index: int):
 			tree(Vector3(-8,0,3),0.9,true)
 			active_prop = tree(Vector3(8,0,3),1.1,true)
 			box(Vector3(0,0.02,0),Vector3(4,0.06,14),SAND)
-		4, 5, 6:
+		4:
+			room()
+			box(Vector3(0,0.18,0),Vector3(15,0.3,8.0),Color("c9a98b"))
+			box(Vector3(-8,0.4,-3.5),Vector3(2.6,0.55,2.2),WOOD)
+			for k in range(4):
+				var tile = box(Vector3(-8.6+k%2*1.2,0.8,-4.0+int(k/2)*1.0),Vector3(1.02,0.25,0.88),[ROSE,BLUE,GRASS,CREAM][k])
+				tile.rotation_degrees.y = (k-2)*6
+		5:
 			room()
 			box(Vector3(0,0.18,0),Vector3(15,0.3,8.0),Color("d4b895"))
-			for x in [-8,8]:
-				ball(Vector3(x,0.7,-4),Vector3.ONE*1.3,BLUE)
+			for k in range(5):
+				var crayon = cylinder(Vector3(-8.5+k*0.45,0.7,-4),0.17,2.0,[ROSE,BLUE,GRASS,Color("d9a95c"),Color("aa91c7")][k])
+				crayon.rotation_degrees.x = 78
+				crayon.rotation_degrees.y = k*8
+			cylinder(Vector3(8,0.75,-3.8),0.7,1.5,BLUE)
+			ball(Vector3(8,1.6,-3.8),Vector3(1.4,0.16,1.4),CREAM)
+		6:
+			room()
+			box(Vector3(0,0.18,0),Vector3(15,0.3,8.0),Color("b1c9b0"))
+			for k in range(5):
+				var card = box(Vector3(-8,0.6+k*0.12,-4),Vector3(1.9,0.16,2.25),[ROSE,BLUE,GRASS,CREAM,WOOD][k])
+				card.rotation_degrees.y = (k-2)*11
+			box(Vector3(8,0.55,-4),Vector3(2.6,0.9,1.7),ROSE)
+			box(Vector3(8,1.08,-4),Vector3(2.75,0.22,1.85),CREAM)
 		7:
 			room()
 			box(Vector3(-7,0.4,-4.2),Vector3(2.8,0.75,2.0),ROSE)

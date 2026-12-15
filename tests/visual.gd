@@ -10,6 +10,19 @@ func capture(name: String):
 	if image == null or image.is_empty() or image.get_width() < 600:
 		failures += 1
 		return
+	if name == "01-map" or name in ["zone-00","zone-01","zone-02","zone-03","zone-07"]:
+		var near_white = 0
+		var samples = 0
+		for y in range(0,image.get_height(),8):
+			for x in range(0,image.get_width(),8):
+				var p = image.get_pixel(x,y)
+				if minf(p.r,minf(p.g,p.b)) > 0.96:
+					near_white += 1
+				samples += 1
+		var fraction = float(near_white)/float(samples)
+		print("Near-white fraction ",name,": ",fraction)
+		if fraction > 0.42:
+			failures += 1
 	var out = OS.get_environment("VISUAL_DIR")
 	var err = image.save_png(out.path_join(name+".png"))
 	if err != OK:

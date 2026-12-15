@@ -46,7 +46,54 @@ func release_scene():
 func build(index: int):
 	if free_mode or (current_zone != index and is_instance_valid(stage)):
 		release_scene()
+	var changed = current_zone != index
 	super.build(index)
+	if index == -1 and changed and is_instance_valid(stage):
+		batch_static_map()
+
+func batch_static_map():
+	# Static repeated meshes become instanced batches. Keep animated branches intact.
+	var dynamic_ids: Dictionary = {}
+	for info in animated:
+		var obj = info["node"] as Node3D
+		if is_instance_valid(obj):
+			dynamic_ids[obj.get_instance_id()] = true
+	var groups: Dictionary = {}
+	for child in stage.find_children("*","MeshInstance3D",true,false):
+		var mi = child as MeshInstance3D
+		if mi.mesh == null or mi.material_override == null:
+			continue
+		var ancestor: Node = mi
+		var moving = false
+		while ancestor != null and ancestor != stage:
+			if dynamic_ids.has(ancestor.get_instance_id()):
+				moving = true
+				break
+			ancestor = ancestor.get_parent()
+		if moving:
+			continue
+		var key = str(mi.mesh.get_rid().get_id())+":"+str(mi.material_override.get_rid().get_id())
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(mi)
+	for key in groups:
+		var instances: Array = groups[key]
+		if instances.size() < 3:
+			continue
+		var first = instances[0] as MeshInstance3D
+		var batch = MultiMeshInstance3D.new()
+		var mm = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = first.mesh
+		mm.instance_count = instances.size()
+		batch.multimesh = mm
+		batch.material_override = first.material_override
+		stage.add_child(batch)
+		for i in range(instances.size()):
+			var mi = instances[i] as MeshInstance3D
+			mm.set_instance_transform(i,stage.global_transform.affine_inverse()*mi.global_transform)
+			mi.hide()
+			mi.queue_free()
 
 func begin_free(index: int):
 	release_scene()

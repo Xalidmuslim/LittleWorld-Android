@@ -53,7 +53,7 @@ jobs:
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
           ks="$HOME/.android/debug.keystore"
-          if [[ -n "$LITTLEWORLD_SIGNING_KEY_B64" ]]; then
+          if [[ -n "$LITTLEWORLD_SIGNING_KEY_B64" && -n "$LITTLEWORLD_SIGNING_PASSWORD" ]]; then
             printf %s "$LITTLEWORLD_SIGNING_KEY_B64" | base64 --decode > "$ks"
             chmod 600 "$ks"
             echo "Signing: configured persistent key"

@@ -77,6 +77,40 @@ func run():
 			print("FAIL: free zone pointer routing ",index)
 			failures += 1
 		game.menu()
+	# Exercise the exact pointer-down, drag and release path, not only direct methods.
+	for index in [2,4]:
+		game.free_play(index)
+		await create_timer(0.25).timeout
+		var rect = game.world.get_global_rect()
+		var src = game.world.projected(game.world.interactives[0])/Vector2(game.world.viewport.size)
+		var dest = game.world.camera.unproject_position(game.world.slots[0].global_position+Vector3(0,0.42,0))/Vector2(game.world.viewport.size)
+		var a = rect.position+src*rect.size
+		var b = rect.position+dest*rect.size
+		var press = InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.button_mask = MOUSE_BUTTON_MASK_LEFT
+		press.position = a
+		press.pressed = true
+		Input.parse_input_event(press)
+		await process_frame
+		for i in range(1,7):
+			var motion = InputEventMouseMotion.new()
+			motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+			motion.position = a.lerp(b,float(i)/6.0)
+			motion.relative = (b-a)/6.0
+			Input.parse_input_event(motion)
+			await process_frame
+		var release = InputEventMouseButton.new()
+		release.button_index = MOUSE_BUTTON_LEFT
+		release.position = b
+		release.pressed = false
+		Input.parse_input_event(release)
+		await process_frame
+		var passed = game.world.sorted_count == 1
+		print("Desktop injected drag zone ",index,": ",passed)
+		if not passed:
+			failures += 1
+		game.menu()
 	game.start_zone(5)
 	await process_frame
 	var pad = game.drawing

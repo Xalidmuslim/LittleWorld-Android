@@ -83,7 +83,7 @@ def tilt(o,z=0,x=0):
 def reset():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 def export(name):
-    bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',export_apply=True,export_animations=False,export_cameras=False,export_lights=False)
+    bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',export_apply=True,export_animations=False,export_cameras=False,export_lights=False,export_draco_mesh_compression_enable=False)
 def animal(kind):
     reset();root=empty('Character');body=empty('Body',(0,.12,0),root)
     fur={'rabbit':'cream','dog':'sand','cat':'orange','cow':'white'}[kind]

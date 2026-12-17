@@ -8,6 +8,7 @@ on:
       - '**.py'
       - 'project.godot'
       - 'export_presets.cfg'
+      - '.github/workflows/android.yml'
 permissions:
   contents: read
 jobs:
@@ -29,7 +30,8 @@ jobs:
           mkdir -p assets voice
           python3 make_assets.py
           python3 -c 'from pathlib import Path; import json; Path("game_data.gd").write_text("extends RefCounted\nconst ZONES = "+json.dumps(json.loads(Path("game.json").read_text())["zones"],ensure_ascii=False,indent=2)+"\n")'
-          PYTHONPATH=/usr/lib/python3/dist-packages blender --background --factory-startup --python-use-system-env --python-exit-code 1 --python art/build_models.py
+          PYTHONPATH=/usr/lib/python3/dist-packages blender --background --factory-startup --python-use-system-env --python-exit-code 1 --python-expr 'import numpy; print("Blender NumPy:",numpy.__version__)'
+          PYTHONPATH=/usr/lib/python3/dist-packages blender --background --factory-startup --python-use-system-env --python-exit-code 1 --python art/build_models.py 2>&1 | tee "$RUNNER_TEMP/blender.log"
           python3 -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
         with:

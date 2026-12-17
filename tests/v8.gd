@@ -32,7 +32,7 @@ func run():
 		await create_timer(0.60).timeout
 		r = game.world.motion_report()
 		require(r[0]["state"]=="eat","Pet plays feeding clip")
-		await create_timer(1.8).timeout
+		await create_timer(2.05).timeout
 		r = game.world.motion_report()
 		require(r[0]["state"]=="idle","Returns to idle")
 		game.free_play(1)

@@ -1,7 +1,7 @@
 extends Control
 const DATA = preload("res://game_data.gd")
 const DRAWING = preload("res://drawing.gd")
-const WORLD = preload("res://polish_world.gd")
+const WORLD = preload("res://motion_world.gd")
 const BACKUP = preload("res://backup.gd")
 const PROGRESS = preload("res://progress.gd")
 const DRAG_TILE = preload("res://drag_tile.gd")
@@ -889,7 +889,7 @@ func free_play(index: int):
 	restart.pressed.connect(free_play.bind(index))
 	footer.add_child(restart)
 	var speak_button = button("?",Color("eee2d0"),Vector2(82,60))
-	speak_button.pressed.connect(say.bind("free_play"))
+	speak_button.pressed.connect(say.bind("free_sort" if index in [2,4] else "free_memory" if index==6 else "free_garden" if index==3 else "free_play"))
 	footer.add_child(speak_button)
 	if index == 5:
 		var gallery_button = button("Галерея",GREEN,Vector2(150,60))

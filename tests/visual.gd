@@ -39,9 +39,17 @@ func run():
 	await create_timer(0.4).timeout
 	await capture("01-map")
 	var start = Time.get_ticks_usec()
+	var last = start
+	var samples: Array[float] = []
 	for i in range(120):
 		await process_frame
+		var now = Time.get_ticks_usec()
+		samples.append(float(now-last)/1000.0)
+		last = now
 	var ms = float(Time.get_ticks_usec()-start)/120000.0
+	samples.sort()
+	print("Map frame median ms: ",samples[59])
+	print("Map frame P95 ms: ",samples[113])
 	print("Software desktop map mean frame interval ms: ",ms)
 	print("Godot static memory bytes: ",Performance.get_monitor(Performance.MEMORY_STATIC))
 	var calls = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)

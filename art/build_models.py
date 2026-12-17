@@ -82,8 +82,8 @@ def tilt(o,z=0,x=0):
     return o
 def reset():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
-def export(name):
-    bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',export_apply=True,export_animations=False,export_cameras=False,export_lights=False,export_draco_mesh_compression_enable=False)
+def export(name, animated=False):
+    bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',export_apply=True,export_animations=animated,export_cameras=False,export_lights=False,export_draco_mesh_compression_enable=False)
 def animal(kind):
     reset();root=empty('Character');body=empty('Body',(0,.12,0),root)
     fur={'rabbit':'cream','dog':'sand','cat':'orange','cow':'white'}[kind]
@@ -131,7 +131,30 @@ def animal(kind):
         loft('TailForm',[(0,.13,.12,0,0),(.24,.14,.12,.02,-.08),(.52,.105,.09,.08,-.13),(.78,.06,.06,.14,-.10),(.88,.012,.012,.17,-.07)],fur,tail,segments=16)
         tilt(tail,x=-30)
     else:soft('TailForm',(0,0,-.04),(.44,.45,.44),fur,tail,.75)
-    export(kind)
+    # A genuine two-bone skin on the tailored torso; head/eyes/ears keep their named pivots.
+    skin=next(o for o in body.children if o.name.startswith('Torso') and o.type=='MESH')
+    arm_data=bpy.data.armatures.new('BreathSkeleton')
+    arm=bpy.data.objects.new('BreathRig',arm_data)
+    bpy.context.collection.objects.link(arm);arm.parent=body
+    bpy.ops.object.select_all(action='DESELECT')
+    arm.select_set(True);bpy.context.view_layer.objects.active=arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    low=arm_data.edit_bones.new('LowerBody');low.head=(0,0,.10);low.tail=(0,0,.55)
+    upper=arm_data.edit_bones.new('Chest');upper.head=(0,0,.55);upper.tail=(0,0,1.10);upper.parent=low;upper.use_connect=True
+    bpy.ops.object.mode_set(mode='OBJECT')
+    lower_group=skin.vertex_groups.new(name='LowerBody');upper_group=skin.vertex_groups.new(name='Chest')
+    for v in skin.data.vertices:
+        weight=max(0.0,min(1.0,(v.co.z-.32)/.43))
+        lower_group.add([v.index],1-weight,'REPLACE')
+        upper_group.add([v.index],weight,'REPLACE')
+    deform=skin.modifiers.new('Skin','ARMATURE');deform.object=arm
+    chest=arm.pose.bones['Chest']
+    for frame,scale in [(1,1.0),(25,1.055),(49,1.0)]:
+        chest.scale=(scale,1.0,scale)
+        chest.keyframe_insert(data_path='scale',frame=frame,group='Chest')
+    arm.animation_data.action.name='Breathe'
+    bpy.context.scene.render.fps=24;bpy.context.scene.frame_end=49;bpy.context.scene.frame_set(1)
+    export(kind,animated=True)
 def house():
     reset();r=empty('Cottage')
     block('Walls',(0,.78,0),(2.35,1.56,1.85),'cream',r,.14)
@@ -212,9 +235,83 @@ def prop(kind):
         soft('Medallion',(0,0,.21),(.64,.64,.06),'white',r,.70)
         soft('Center',(0,0,.25),(.30,.30,.05),'yellow',r,.75)
     export(kind)
+
+def decor_asset(kind):
+    reset();r=empty('Decor')
+    if kind=='sofa':
+        block('Plinth',(0,.26,0),(3.12,.32,1.55),'wood',r,.14)
+        block('Back',(0,1.03,-.58),(3.0,1.30,.40),'rose',r,.19)
+        for x in (-.73,.73):
+            block('Seat'+str(x),(x,.61,.05),(1.35,.36,1.24),'rose',r,.17)
+            block('BackCushion'+str(x),(x,1.03,-.37),(1.33,.82,.31),'pink',r,.17)
+        for x in (-1.39,1.39):block('Arm'+str(x),(x,.82,0),(.42,.77,1.52),'rose',r,.19)
+        tilt(block('Pillow',(.84,.99,.04),(.56,.58,.27),'cream',r,.12),z=14)
+    elif kind=='window':
+        block('Outer',(0,1.22,0),(2.82,2.42,.22),'cream',r,.14)
+        for x in (-.64,.64):
+            for y in (.66,1.78):
+                block('Glass'+str(x)+str(y),(x,y,.15),(1.17,1.01,.08),'blue',r,.07)
+        block('Sill',(0,.08,.22),(3.02,.16,.53),'wood',r,.06)
+        for x in (-1.53,1.53):
+            for k in range(3):
+                block('Curtain'+str(x)+str(k),(x+(k-1)*.13,1.24,.29),(.21,2.25,.16),'pink',r,.07)
+        block('Rod',(0,2.53,.20),(3.56,.09,.09),'wood',r,.04)
+    elif kind=='shelf':
+        for x in (-.96,.96):block('Post'+str(x),(x,1.12,0),(.15,2.22,.64),'wood',r,.045)
+        for y in (.19,1.10,2.18):block('Shelf'+str(y),(0,y,0),(2.03,.14,.76),'wood',r,.06)
+        for i in range(5):block('Book'+str(i),(-.70+i*.27,1.52,.03),(.20,.68,.42),['blue','rose','cream','green','yellow'][i],r,.035)
+        for i in range(3):block('Box'+str(i),(-.60+i*.60,.52,0),(.48,.48,.49),['rose','blue','green'][i],r,.09)
+    elif kind=='bed':
+        block('Base',(0,.28,0),(2.75,.42,1.75),'wood',r,.12)
+        block('Headboard',(0,1.02,-.72),(2.75,1.38,.23),'rose',r,.16)
+        block('Mattress',(0,.62,0),(2.60,.32,1.60),'cream',r,.14)
+        for x in (-.63,.63):block('Pillow'+str(x),(x,.89,-.43),(1.08,.25,.55),'white',r,.11)
+        block('Quilt',(0,.86,.29),(2.52,.25,.85),'blue',r,.11)
+        for x in (-.80,0,.80):block('QuiltStitch'+str(x),(x,.994,.29),(.025,.012,.73),'cream',r,.005)
+    elif kind=='bench':
+        block('Seat',(0,.60,0),(2.4,.21,.80),'wood',r,.08)
+        block('Back',(0,1.04,-.34),(2.4,.58,.15),'wood',r,.08)
+        for x in (-.85,.85):block('Leg'+str(x),(x,.25,0),(.22,.50,.66),'brown',r,.06)
+    elif kind=='flowerbed':
+        loft('Mound',[(0,.9,.55,0,0),(.13,.91,.56,0,0),(.24,.77,.45,0,0)],'brown',r,segments=24)
+        for i in range(5):
+            x=(i-2)*.32;z=.12*cos(i*2.4)
+            loft('Stem'+str(i),[(.21,.035,.035,x,z),(.52,.032,.032,x,z)],'leaf',r,segments=8)
+            for j in range(5):
+                a=2*pi*j/5;soft('Petal'+str(i)+str(j),(x+.115*cos(a),.54+.115*sin(a),z+.05),(.17,.17,.09),['pink','yellow','cream'][i%3],r,segments=12)
+            soft('Center'+str(i),(x,.54,z+.1),(.13,.13,.07),'orange',r,segments=12)
+    elif kind=='fence':
+        for x in (-1.25,0,1.25):
+            block('Picket'+str(x),(x,.49,0),(.17,.98,.18),'cream',r,.065)
+            soft('Cap'+str(x),(x,1.0,0),(.20,.20,.20),'cream',r,segments=12)
+        for y in (.36,.73):block('Rail'+str(y),(0,y,0),(2.75,.12,.12),'cream',r,.035)
+    elif kind=='basket':
+        # Hollow woven bowl, closed wall profile with interior and raised rim.
+        loft('WovenWall',[(.12,.61,.52,0,0),(.25,.69,.59,0,0),(.50,.84,.70,0,0),(.72,.91,.77,0,0),(.73,.83,.69,0,0),(.48,.76,.62,0,0),(.25,.60,.51,0,0),(.18,.04,.04,0,0)],'wood',r,segments=32)
+        for y,rad in ((.28,.72),(.45,.80),(.62,.89),(.73,.92)):
+            loft('Weave'+str(y),[(y-.025,rad,rad*.85,0,0),(y,rad+.015,rad*.85+.015,0,0),(y+.025,rad,rad*.85,0,0)],'sand',r,segments=32)
+    elif kind=='rug':
+        block('RugBase',(0,.04,0),(4.5,.08,2.5),'blue',r,.035)
+        block('Inset',(0,.085,0),(4.22,.025,2.22),'cream',r,.01)
+        block('Inner',(0,.104,0),(4.02,.018,2.02),'blue',r,.008)
+        for x in (-1.4,0,1.4):
+            soft('Pattern'+str(x),(x,.12,0),(.50,.025,.50),'white',r,segments=16)
+    elif kind=='cabinet':
+        # Cabinet body with real open space; door separately imported on hinge.
+        for x in (-.90,.90):block('Side'+str(x),(x,1.1,0),(.16,2.1,.78),'wood',r,.055)
+        for y in (.12,.73,1.43,2.11):block('Shelf'+str(y),(0,y,0),(1.80,.12,.78),'wood',r,.055)
+        block('Back',(0,1.1,-.35),(1.79,2.0,.10),'brown',r,.035)
+        for i in range(3):block('Book'+str(i),(-.52+.48*i,1.01,.05),(.31,.42,.28),['rose','blue','yellow'][i],r,.045)
+    elif kind=='cabinet_door':
+        block('Door',(0.87,0,0),(1.74,1.84,.15),'green',r,.07)
+        block('Inset',(.87,0,.09),(1.42,1.47,.045),'leaf2',r,.035)
+        soft('Knob',(1.53,0,.15),(.18,.18,.13),'yellow',r,segments=16)
+    export(kind)
+
 for k in ('rabbit','dog','cat','cow'):animal(k)
 house();tree()
 for k in ('apple','pear','orange'):fruit(k)
 for k in ('plant','crayon','toy','circle','square','triangle','puzzle','card'):prop(k)
+for k in ('sofa','window','shelf','bed','bench','flowerbed','fence','basket','rug','cabinet','cabinet_door'):decor_asset(k)
 # Human-readable asset manifest; Blender mesh data is independently inspected by tests.
 (OUT/'manifest.json').write_text(json.dumps({'version':1,'style':'warm matte sculpted toy','models':sorted(x.stem for x in OUT.glob('*.glb'))},indent=2))

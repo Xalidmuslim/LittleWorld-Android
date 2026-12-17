@@ -1,14 +1,14 @@
 extends Control
 const DATA = preload("res://game_data.gd")
 const DRAWING = preload("res://drawing.gd")
-const WORLD = preload("res://art_world.gd")
+const WORLD = preload("res://studio_world.gd")
 const BACKUP = preload("res://backup.gd")
 const PROGRESS = preload("res://progress.gd")
 const DRAG_TILE = preload("res://drag_tile.gd")
 const ACTIVITIES = preload("res://activities.gd")
-const BG = Color("f7efe0")
-const INK = Color("51443d")
-const GREEN = Color("dce8c9")
+const BG = Color("f6eee0")
+const INK = Color("493b35")
+const GREEN = Color("d4e2c2")
 var body: VBoxContainer
 var audio: AudioStreamPlayer
 var screen = "menu"

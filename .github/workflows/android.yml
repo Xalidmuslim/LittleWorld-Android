@@ -35,7 +35,7 @@ jobs:
           python3 -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
         with:
-          name: art-library-v0.5.0
+          name: art-library-v0.6.0
           path: art_assets/
           if-no-files-found: error
       - name: Install Godot 4.4.1 and Android templates
@@ -165,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/output"
-          apk="$RUNNER_TEMP/output/LittleWorld-v0.5.0-arm64.apk"
+          apk="$RUNNER_TEMP/output/LittleWorld-v0.6.0-arm64.apk"
           timeout 300 godot --headless --path . --export-debug Android "$apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
           test -s "$apk"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/export.log"; then exit 1; fi
@@ -178,7 +178,7 @@ jobs:
           if grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/permissions.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: LittleWorld-Android-v0.5.0
+          name: LittleWorld-Android-v0.6.0
           path: ${{ runner.temp }}/output/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

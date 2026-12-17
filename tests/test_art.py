@@ -2,7 +2,7 @@ import json, struct, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 ASSETS=ROOT/'art_assets'
-EXPECTED={'rabbit','cow','dog','cat','cottage','tree','apple','pear','orange','plant','crayon','toy','circle','square','triangle','puzzle','card'}
+EXPECTED={'rabbit','cow','dog','cat','cottage','tree','apple','pear','orange','plant','crayon','toy','circle','square','triangle','puzzle','card','sofa','window','shelf','bed','bench','flowerbed','fence','basket','rug','cabinet','cabinet_door'}
 def glb(path):
     data=path.read_bytes()
     magic,version,length=struct.unpack_from('<4sII',data)
@@ -33,3 +33,12 @@ class ArtTests(unittest.TestCase):
         for name in ('rabbit','dog','cat','cow'):
             names={n.get('name') for n in glb(ASSETS/(name+'.glb'))['nodes']}
             self.assertTrue({'Body','Head','Tail','EyeL','EyeR'}.issubset(names),name)
+
+    def test_skin_and_animation(self):
+        for name in ('rabbit','dog','cat','cow'):
+            with self.subTest(asset=name):
+                d=glb(ASSETS/(name+'.glb'))
+                self.assertTrue(d.get('skins'),name)
+                self.assertTrue(d.get('animations'),name)
+                self.assertTrue(any('JOINTS_0' in p['attributes'] and 'WEIGHTS_0' in p['attributes'] for m in d['meshes'] for p in m['primitives']),name)
+                self.assertTrue(any(len(s['joints'])>=2 for s in d['skins']))

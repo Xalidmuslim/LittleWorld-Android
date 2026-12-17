@@ -42,3 +42,13 @@ class ArtTests(unittest.TestCase):
                 self.assertTrue(d.get('animations'),name)
                 self.assertTrue(any('JOINTS_0' in p['attributes'] and 'WEIGHTS_0' in p['attributes'] for m in d['meshes'] for p in m['primitives']),name)
                 self.assertTrue(any(len(s['joints'])>=2 for s in d['skins']))
+
+    def test_v7_draw_budget_and_limbs(self):
+        for name,limit in {'flowerbed':8,'cottage':15,'shelf':7,'fence':4}.items():
+            d=glb(ASSETS/(name+'.glb'))
+            self.assertLessEqual(sum(len(m['primitives']) for m in d['meshes']),limit,name)
+        for name in ('rabbit','dog','cat','cow'):
+            d=glb(ASSETS/(name+'.glb'))
+            self.assertTrue(any(len(s['joints'])>=6 for s in d['skins']),name)
+            nodes={n.get('name') for n in d['nodes']}
+            self.assertTrue({'ArmL','ArmR','FootL','FootR'}.issubset(nodes),name)

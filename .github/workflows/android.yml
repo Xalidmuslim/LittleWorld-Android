@@ -24,12 +24,12 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y rhvoice rhvoice-russian xvfb libgl1-mesa-dri blender
+          sudo apt-get install -y rhvoice rhvoice-russian xvfb libgl1-mesa-dri blender python3-numpy
           command -v RHVoice-test
           mkdir -p assets voice
           python3 make_assets.py
           python3 -c 'from pathlib import Path; import json; Path("game_data.gd").write_text("extends RefCounted\nconst ZONES = "+json.dumps(json.loads(Path("game.json").read_text())["zones"],ensure_ascii=False,indent=2)+"\n")'
-          blender --background --factory-startup --python-exit-code 1 --python art/build_models.py
+          PYTHONPATH=/usr/lib/python3/dist-packages blender --background --factory-startup --python-use-system-env --python-exit-code 1 --python art/build_models.py
           python3 -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
         with:

@@ -2,7 +2,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'develop/v0.2.0', 'develop/v0.3.0', 'develop/v0.4.0']
+    branches: [main, 'develop/v0.2.0', 'develop/v0.3.0', 'develop/v0.4.0', 'develop/v0.5.0']
     paths:
       - '**.gd'
       - '**.py'
@@ -119,6 +119,14 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/v4.gd 2>&1 | tee "$RUNNER_TEMP/v4.log"
           grep -F 'V4 failures: 0' "$RUNNER_TEMP/v4.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/v4.log"; then exit 1; fi
+      - name: V5 art integration regression
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/v5-tests
+        run: |
+          set -euo pipefail
+          timeout 90 godot --headless --path . --script res://tests/v5.gd 2>&1 | tee "$RUNNER_TEMP/v5.log"
+          grep -F 'V5 failures: 0' "$RUNNER_TEMP/v5.log"
+          if grep -E 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/v5.log"; then exit 1; fi
       - name: Desktop rendering and injected touch verification
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'

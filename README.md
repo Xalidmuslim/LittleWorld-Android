@@ -1,4 +1,4 @@
-# Маленький мир 0.6.0 — art and animation candidate
+# Маленький мир 0.7.0 — visual polish candidate
 Android ARM64, Godot 4.4.1 Compatibility. Stable application ID com.littleworld.kids.world. No advertisements, music, Internet or accounts. Keep the 0.4.0 persistent signing key and data formats.
 ## Art direction
 Original matte clay/toy world: cream, sage, muted rose, warm wood, pale blue. Large readable silhouettes, soft bevels, rounded eyes and cheeks, low visual noise. 28 authored GLB assets generated in Blender from shaped mesh profiles. UV coordinates and matte PBR base materials; named animated character parts plus two-bone weighted torso skins and an imported looping breathing animation. Procedural artist-authored meshes, not hand-sculpted characters or full-body locomotion rigs. The house, farm, orchard, pet, craft props and map reuse these assets. Older guided-task icons remain to preserve proven interactions. 
@@ -9,3 +9,6 @@ Unchanged package name, progress, drawings, gallery and ZIP backup. Final distri
 
 ## V6 environment pass
 Distinct free-play sets, no duplicate background animals, modeled cabinet with hinged door, wicker basket, bed, shelf, window, sofa, fence, flowers and rugs. Geometry, skin weights, animation and 8-scene runtime tests gate the build. Guided activity layout remains stable. Physical-device performance and subjective professional visual quality still require review.
+
+## V7 visual pass
+Matte textured wooden surfaces, 6-bone torso/limb skinning, larger eyes, distinct zone surfaces, closer camera, curved map paths, panel-backed headers/footers. Blender merges static geometry by parent/material while keeping animated joints and recolorable surfaces independent. Tests gate mesh budgets and map draw calls. This is still original programmatically authored game art; full-body authored locomotion and physical device verification remain outstanding.

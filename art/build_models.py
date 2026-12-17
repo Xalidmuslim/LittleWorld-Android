@@ -2,7 +2,7 @@
 Coordinates are authored in game-space (+Y up, +Z toward camera) and exported as glTF.
 Lofted profiles and tailored proportions, not downloaded or AI-generated meshes.
 """
-import bpy, math, json, os
+import bpy, math, json, os, tempfile
 from pathlib import Path
 from mathutils import Vector
 from math import sin, cos, pi
@@ -23,6 +23,20 @@ def mat(key):
         p.inputs['Roughness'].default_value=.82
         p.inputs['Specular IOR Level'].default_value=.23
         m.diffuse_color=color(key)
+        if key in ('wood','sand','brown'):
+            # Tiny, deterministic, baked grain maps. No runtime noise shader.
+            image=bpy.data.images.new('Grain_'+key,width=64,height=64,alpha=False)
+            base=color(key)
+            pixels=[]
+            for y in range(64):
+                for x in range(64):
+                    grain=1.0+.045*sin(2*pi*(x/16+.12*sin(y/13)))+.018*sin(2*pi*x/5)
+                    pixels.extend([max(0,min(1,base[i]*grain)) for i in range(3)]+[1.0])
+            image.pixels[:]=pixels
+            image.filepath_raw=str(Path(tempfile.gettempdir())/('littleworld_grain_'+key+'.png'))
+            image.file_format='PNG'; image.save(); image.pack()
+            t=m.node_tree.nodes.new('ShaderNodeTexImage');t.image=image
+            m.node_tree.links.new(t.outputs['Color'],p.inputs['Base Color'])
         materials[key]=m
     return materials[key]
 def coord(p): return (p[0],-p[2],p[1])
@@ -82,7 +96,30 @@ def tilt(o,z=0,x=0):
     return o
 def reset():
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+def combine_static(name):
+    # Join only meshes sharing the same parent pivot and material. Keep all
+    # rigged parts, moving pivots and recolorable named surfaces independent.
+    groups={}
+    for o in list(bpy.context.scene.objects):
+        if o.type!='MESH' or o.parent is None or any(m.type=='ARMATURE' for m in o.modifiers):
+            continue
+        if len(o.data.materials)!=1:continue
+        family=''
+        if name=='cottage':
+            family=next((q for q in ('RoofSeam','Roof','Walls') if o.name.startswith(q)),'')
+        elif name=='crayon':
+            family=next((q for q in ('Body','Tip','Stripe') if o.name.startswith(q)),'')
+        groups.setdefault((o.parent.name,o.data.materials[0].name,family),[]).append(o)
+    for key,objects in groups.items():
+        if len(objects)<2:continue
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objects:o.select_set(True)
+        bpy.context.view_layer.objects.active=objects[0]
+        bpy.ops.object.join()
+        if key[2]:bpy.context.object.name=key[2]+'_Batch'
+
 def export(name, animated=False):
+    combine_static(name)
     bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',export_apply=True,export_animations=animated,export_cameras=False,export_lights=False,export_draco_mesh_compression_enable=False)
 def animal(kind):
     reset();root=empty('Character');body=empty('Body',(0,.12,0),root)
@@ -96,9 +133,9 @@ def animal(kind):
     for i,x in enumerate((-.29,.29)):
         side='L' if i==0 else 'R'
         eye=empty('Eye'+side,(x,.08,.51),head)
-        soft('Pupil'+side,(0,0,0),(.15,.205,.115),'ink',eye,.9)
-        soft('Glint'+side,(-.03,.047,.05),(.045,.047,.024),'white',eye)
-        soft('Cheek'+side,(x*1.35,-.11,.44),(.23,.12,.075),'pink',head)
+        soft('Pupil'+side,(0,0,0),(.19,.235,.125),'ink',eye,.9)
+        soft('Glint'+side,(-.04,.060,.060),(.055,.055,.025),'white',eye)
+        soft('Cheek'+side,(x*1.35,-.11,.44),(.25,.13,.075),'pink',head)
         soft('Foot'+side,(x,.16,.46),(.48,.28,.59),fur,body,.72)
         soft('Arm'+side,(x*1.9,.54,.24),(.29,.50,.37),fur,body,.92)
         ear=empty('Ear'+side,(x*1.1,.46,-.04),head)
@@ -141,7 +178,19 @@ def animal(kind):
     bpy.ops.object.mode_set(mode='EDIT')
     low=arm_data.edit_bones.new('LowerBody');low.head=(0,0,.10);low.tail=(0,0,.55)
     upper=arm_data.edit_bones.new('Chest');upper.head=(0,0,.55);upper.tail=(0,0,1.10);upper.parent=low;upper.use_connect=True
+    # Four separate limb bones parented to the torso; their weighted meshes
+    # stay in the existing Body pivot so interaction transforms remain valid.
+    for side,x in [('L',-.29),('R',.29)]:
+        b=arm_data.edit_bones.new('ArmJoint'+side)
+        b.head=coord((x*1.9,.76,.24));b.tail=coord((x*1.9,.34,.24));b.parent=upper
+        b=arm_data.edit_bones.new('FootJoint'+side)
+        b.head=coord((x,.25,.35));b.tail=coord((x,.15,.65));b.parent=low
     bpy.ops.object.mode_set(mode='OBJECT')
+    for part in ('ArmL','ArmR','FootL','FootR'):
+        limb=next(o for o in body.children if o.type=='MESH' and o.name.startswith(part))
+        bone=part[:-1]+'Joint'+part[-1]
+        g=limb.vertex_groups.new(name=bone);g.add([v.index for v in limb.data.vertices],1.0,'REPLACE')
+        mod=limb.modifiers.new('LimbSkin','ARMATURE');mod.object=arm
     lower_group=skin.vertex_groups.new(name='LowerBody');upper_group=skin.vertex_groups.new(name='Chest')
     for v in skin.data.vertices:
         weight=max(0.0,min(1.0,(v.co.z-.32)/.43))
@@ -152,7 +201,15 @@ def animal(kind):
     for frame,scale in [(1,1.0),(25,1.055),(49,1.0)]:
         chest.scale=(scale,1.0,scale)
         chest.keyframe_insert(data_path='scale',frame=frame,group='Chest')
-    arm.animation_data.action.name='Breathe'
+    for side,sign in [('L',-1),('R',1)]:
+        for part in ('Arm','Foot'):
+            bone=arm.pose.bones[part+'Joint'+side]
+            bone.rotation_mode='XYZ'
+            amount=.075 if part=='Arm' else .045
+            for frame,phase in [(1,0),(13,1),(25,0),(37,-1),(49,0)]:
+                bone.rotation_euler=(sign*amount*phase,0,sign*amount*.45*phase)
+                bone.keyframe_insert(data_path='rotation_euler',frame=frame,group=bone.name)
+    arm.animation_data.action.name='GentleIdle'
     bpy.context.scene.render.fps=24;bpy.context.scene.frame_end=49;bpy.context.scene.frame_set(1)
     export(kind,animated=True)
 def house():

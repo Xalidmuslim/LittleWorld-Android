@@ -1,7 +1,7 @@
 extends Control
 const DATA = preload("res://game_data.gd")
 const DRAWING = preload("res://drawing.gd")
-const WORLD = preload("res://studio_world.gd")
+const WORLD = preload("res://polish_world.gd")
 const BACKUP = preload("res://backup.gd")
 const PROGRESS = preload("res://progress.gd")
 const DRAG_TILE = preload("res://drag_tile.gd")
@@ -182,7 +182,7 @@ func label(text: String, font_size = 30) -> Label:
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", INK)
 	l.add_theme_color_override("font_outline_color", Color("fff7e5"))
-	l.add_theme_constant_override("outline_size", 4)
+	l.add_theme_constant_override("outline_size", 0)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -235,7 +235,12 @@ func row(center = false) -> HBoxContainer:
 	return r
 
 func header(title: String, show_back = true) -> HBoxContainer:
-	var r = row()
+	var panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel",style(Color("fff5e6"),22,false))
+	body.add_child(panel)
+	var r = HBoxContainer.new()
+	r.add_theme_constant_override("separation",14)
+	panel.add_child(r)
 	if show_back:
 		var back = button("", Color("f5e9d8"), Vector2(90, 72))
 		back.icon = tex("house")
@@ -243,7 +248,7 @@ func header(title: String, show_back = true) -> HBoxContainer:
 		back.tooltip_text = "Домой"
 		back.pressed.connect(menu)
 		r.add_child(back)
-	var l = label(title, 36)
+	var l = label(title, 33)
 	l.add_theme_color_override("font_shadow_color", Color(1,1,1,0.9))
 	l.add_theme_constant_override("shadow_offset_x", 1)
 	l.add_theme_constant_override("shadow_offset_y", 2)
@@ -260,8 +265,7 @@ func menu():
 	var parent = button("Родителям", Color("eee2d0"), Vector2(170, 64))
 	r.add_child(parent)
 	parent.pressed.connect(gate.bind(false))
-	var subtitle = label("Куда отправимся?", 28)
-	body.add_child(subtitle)
+	
 	for y in range(2):
 		var sites = row()
 		sites.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -320,6 +324,8 @@ func quiz():
 	repeat.pressed.connect(repeat_voice.bind(q["voice"]))
 	r.add_child(repeat)
 	var prompt = label(q["prompt"], 32)
+	prompt.add_theme_color_override("font_outline_color",Color("fff5e6"))
+	prompt.add_theme_constant_override("outline_size",5)
 	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(prompt)
 	if z["id"] == "pet":
@@ -759,6 +765,8 @@ func show_activity():
 	repeat.pressed.connect(repeat_voice.bind(task["voice"]))
 	h.add_child(repeat)
 	var prompt = label(task["prompt"],32)
+	prompt.add_theme_color_override("font_outline_color",Color("fff5e6"))
+	prompt.add_theme_constant_override("outline_size",5)
 	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(prompt)
 	var target_row = row(true)
@@ -866,8 +874,14 @@ func free_play(index: int):
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(area)
 	area.gui_input.connect(on_free_input.bind(area))
-	var footer = row(true)
-	free_caption = label("Потрогай предметы!",30)
+	var footer_panel = PanelContainer.new()
+	footer_panel.add_theme_stylebox_override("panel",style(Color("fff5e6"),22,false))
+	body.add_child(footer_panel)
+	var footer = HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_theme_constant_override("separation",12)
+	footer_panel.add_child(footer)
+	free_caption = label("Потрогай предметы!",28)
 	free_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(free_caption)
 	var restart = button("↻",Color("eee2d0"),Vector2(82,60))

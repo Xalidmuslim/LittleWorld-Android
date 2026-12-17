@@ -1,0 +1,35 @@
+import json, struct, unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+ASSETS=ROOT/'art_assets'
+EXPECTED={'rabbit','cow','dog','cat','cottage','tree','apple','pear','orange','plant','crayon','toy','circle','square','triangle','puzzle','card'}
+def glb(path):
+    data=path.read_bytes()
+    magic,version,length=struct.unpack_from('<4sII',data)
+    assert magic==b'glTF' and version==2 and length==len(data)
+    n,kind=struct.unpack_from('<I4s',data,12)
+    assert kind==b'JSON'
+    return json.loads(data[20:20+n])
+class ArtTests(unittest.TestCase):
+    def test_art_library(self):
+        self.assertEqual({p.stem for p in ASSETS.glob('*.glb')},EXPECTED)
+        for name in EXPECTED:
+            with self.subTest(asset=name):
+                p=ASSETS/(name+'.glb')
+                d=glb(p)
+                self.assertTrue(d.get('meshes'))
+                self.assertTrue(d.get('materials'))
+                triangles=0
+                for m in d['meshes']:
+                    for prim in m['primitives']:
+                        self.assertIn('POSITION',prim['attributes'])
+                        self.assertIn('NORMAL',prim['attributes'])
+                        self.assertIn('TEXCOORD_0',prim['attributes'])
+                        triangles+=d['accessors'][prim['indices']]['count']//3 if 'indices' in prim else d['accessors'][prim['attributes']['POSITION']]['count']//3
+                self.assertGreater(triangles,20)
+                self.assertLess(triangles,30000)
+                self.assertLess(p.stat().st_size,3*1024*1024)
+    def test_rig_parts(self):
+        for name in ('rabbit','dog','cat','cow'):
+            names={n.get('name') for n in glb(ASSETS/(name+'.glb'))['nodes']}
+            self.assertTrue({'Body','Head','Tail','EyeL','EyeR'}.issubset(names),name)

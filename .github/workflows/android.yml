@@ -24,12 +24,18 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y rhvoice rhvoice-russian xvfb libgl1-mesa-dri
+          sudo apt-get install -y rhvoice rhvoice-russian xvfb libgl1-mesa-dri blender
           command -v RHVoice-test
           mkdir -p assets voice
           python3 make_assets.py
           python3 -c 'from pathlib import Path; import json; Path("game_data.gd").write_text("extends RefCounted\nconst ZONES = "+json.dumps(json.loads(Path("game.json").read_text())["zones"],ensure_ascii=False,indent=2)+"\n")'
+          blender --background --factory-startup --python-exit-code 1 --python art/build_models.py
           python3 -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art-library-v0.5.0
+          path: art_assets/
+          if-no-files-found: error
       - name: Install Godot 4.4.1 and Android templates
         run: |
           set -euo pipefail
@@ -149,7 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/output"
-          apk="$RUNNER_TEMP/output/LittleWorld-v0.4.0-arm64.apk"
+          apk="$RUNNER_TEMP/output/LittleWorld-v0.5.0-arm64.apk"
           timeout 300 godot --headless --path . --export-debug Android "$apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
           test -s "$apk"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/export.log"; then exit 1; fi
@@ -162,7 +168,7 @@ jobs:
           if grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/permissions.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: LittleWorld-Android-v0.4.0
+          name: LittleWorld-Android-v0.5.0
           path: ${{ runner.temp }}/output/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

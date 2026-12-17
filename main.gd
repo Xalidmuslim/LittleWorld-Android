@@ -1,7 +1,7 @@
 extends Control
 const DATA = preload("res://game_data.gd")
 const DRAWING = preload("res://drawing.gd")
-const WORLD = preload("res://finished_world.gd")
+const WORLD = preload("res://art_world.gd")
 const BACKUP = preload("res://backup.gd")
 const PROGRESS = preload("res://progress.gd")
 const DRAG_TILE = preload("res://drag_tile.gd")

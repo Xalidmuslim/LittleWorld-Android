@@ -1,0 +1,220 @@
+"""Little World original art library. Run Blender headless, never inside the APK.
+Coordinates are authored in game-space (+Y up, +Z toward camera) and exported as glTF.
+Lofted profiles and tailored proportions, not downloaded or AI-generated meshes.
+"""
+import bpy, math, json, os
+from pathlib import Path
+from mathutils import Vector
+from math import sin, cos, pi
+OUT=Path(os.getcwd())/'art_assets'
+OUT.mkdir(exist_ok=True)
+PALETTE={'cream':'F4E3D0','white':'FFF5E7','ink':'493B35','rose':'D99B94','pink':'E4B2AA','wood':'B58D69','leaf':'91B38B','leaf2':'B4C99B','blue':'8CB9C3','yellow':'EAC57E','orange':'DC9C61','red':'CD776D','sand':'D8BC99','green':'A6BC83','brown':'98765E','purple':'B6A1C9'}
+materials={}
+def color(hex):
+    h=PALETTE.get(hex,hex)
+    v=[int(h[i:i+2],16)/255 for i in (0,2,4)]
+    return tuple(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4 for x in v)+(1,)
+def mat(key):
+    if key not in materials:
+        m=bpy.data.materials.new('Clay_'+key)
+        m.use_nodes=True
+        p=m.node_tree.nodes.get('Principled BSDF')
+        p.inputs['Base Color'].default_value=color(key)
+        p.inputs['Roughness'].default_value=.82
+        p.inputs['Specular IOR Level'].default_value=.23
+        m.diffuse_color=color(key)
+        materials[key]=m
+    return materials[key]
+def coord(p): return (p[0],-p[2],p[1])
+def empty(name,p=(0,0,0),parent=None):
+    o=bpy.data.objects.new(name,None); bpy.context.collection.objects.link(o)
+    o.parent=parent; o.location=coord(p); return o
+def mesh(name,verts,faces,col,parent,p=(0,0,0)):
+    # The game-to-Blender basis is a proper rotation, so winding is preserved.
+    d=bpy.data.meshes.new(name+'_mesh'); d.from_pydata([coord(v) for v in verts],[],faces); d.update()
+    o=bpy.data.objects.new(name,d); bpy.context.collection.objects.link(o); o.parent=parent; o.location=coord(p)
+    d.materials.append(mat(col))
+    for poly in d.polygons: poly.use_smooth=True
+    # Stable cylindrical UVs for future authored/baked texture maps.
+    uv=d.uv_layers.new(name='UVMap')
+    for poly in d.polygons:
+        for i in poly.loop_indices:
+            x,y,z=verts[d.loops[i].vertex_index]
+            uv.data[i].uv=((math.atan2(z,x)/(2*pi)+1)%1, .5+math.atan(y)*.30)
+    return o
+def loft(name,profile,col,parent,p=(0,0,0),segments=24):
+    """Ring profile tuples (y, rx, rz, cx, cz). Profile is artist-authored."""
+    vs=[]; fs=[]
+    for y,rx,rz,cx,cz in profile:
+        for i in range(segments):
+            a=2*pi*i/segments
+            vs.append((cx+rx*cos(a),y,cz+rz*sin(a)))
+    for j in range(len(profile)-1):
+        for i in range(segments):
+            a=j*segments+i; b=j*segments+(i+1)%segments
+            fs.append((a,a+segments,b+segments,b))
+    fs.append(tuple(range(segments)))
+    fs.append(tuple(reversed(range((len(profile)-1)*segments,len(profile)*segments))))
+    return mesh(name,vs,fs,col,parent,p)
+def soft(name,p,scale,col,parent,shape=1.0,lean=0.0,segments=24):
+    sx,sy,sz=scale
+    profile=[]
+    for j in range(15):
+        t=-pi/2+pi*j/14
+        r=max(.003,cos(t))**shape
+        y=sin(t)
+        profile.append((y*sy/2,sx*r/2,sz*r/2,0,lean*y))
+    return loft(name,profile,col,parent,p,segments)
+def block(name,p,dim,col,parent,r=.12):
+    # Beveled solid with authored dimensions, applied modifier and weighted normals.
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    o=bpy.context.object; o.name=name; o.parent=parent
+    o.location=coord(p); o.dimensions=(dim[0],dim[2],dim[1])
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    b=o.modifiers.new('SoftEdges','BEVEL'); b.width=min(r,min(dim)*.28); b.segments=3
+    bpy.ops.object.modifier_apply(modifier=b.name)
+    n=o.modifiers.new('WeightedNormals','WEIGHTED_NORMAL'); bpy.ops.object.modifier_apply(modifier=n.name)
+    o.data.materials.append(mat(col))
+    for poly in o.data.polygons: poly.use_smooth=True
+    return o
+def tilt(o,z=0,x=0):
+    o.rotation_euler[1]=math.radians(-z);o.rotation_euler[0]=math.radians(x)
+    return o
+def reset():
+    bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+def export(name):
+    bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',export_apply=True,export_animations=False,export_cameras=False,export_lights=False)
+def animal(kind):
+    reset();root=empty('Character');body=empty('Body',(0,.12,0),root)
+    fur={'rabbit':'cream','dog':'sand','cat':'orange','cow':'white'}[kind]
+    # Pear-shaped torso, broader cheeks and softer feet; profiles differ by species.
+    loft('Torso',[(0.10,.12,.12,0,0),(.18,.48,.41,0,0),(.36,.67,.53,0,-.04),(.64,.66,.54,0,-.06),(.90,.53,.45,0,-.01),(1.05,.30,.29,0,.03),(1.10,.02,.02,0,.03)],fur,body)
+    head=empty('Head',(0,1.35,.20),body)
+    loft('Face',[(-.52,.04,.05,0,.03),(-.43,.37,.31,0,.06),(-.26,.58,.47,0,.07),(.02,.66,.52,0,.02),(.30,.58,.47,0,-.025),(.47,.37,.32,0,-.05),(.54,.03,.03,0,-.05)],fur,head)
+    muzzle='pink' if kind=='cow' else 'cream'
+    soft('Muzzle',(0,-.20,.46),(.65 if kind=='cow' else .50,.32,.37),muzzle,head,.84)
+    for i,x in enumerate((-.29,.29)):
+        side='L' if i==0 else 'R'
+        eye=empty('Eye'+side,(x,.08,.51),head)
+        soft('Pupil'+side,(0,0,0),(.15,.205,.115),'ink',eye,.9)
+        soft('Glint'+side,(-.03,.047,.05),(.045,.047,.024),'white',eye)
+        soft('Cheek'+side,(x*1.35,-.11,.44),(.23,.12,.075),'pink',head)
+        soft('Foot'+side,(x,.16,.46),(.48,.28,.59),fur,body,.72)
+        soft('Arm'+side,(x*1.9,.54,.24),(.29,.50,.37),fur,body,.92)
+        ear=empty('Ear'+side,(x*1.1,.46,-.04),head)
+        if kind=='rabbit':
+            tilt(ear,z=-x*42)
+            loft('EarOuter'+side,[(0,.08,.07,0,0),(.12,.14,.12,0,0),(.38,.17,.13,0,0),(.72,.15,.11,0,-.025),(.94,.07,.07,0,-.05),(1.0,.008,.008,0,-.05)],fur,ear,segments=20)
+            soft('EarInner'+side,(0,.49,.108),(.17,.70,.065),'pink',ear,.7)
+        elif kind=='dog':
+            ear.location=coord((x*1.95,.25,-.06));tilt(ear,z=x*32)
+            loft('Floppy'+side,[(-.66,.025,.02,0,0),(-.53,.18,.13,0,.02),(-.22,.20,.14,0,.025),(0,.14,.12,0,0),(.12,.01,.01,0,0)],'brown',ear,segments=20)
+        elif kind=='cat':
+            tilt(ear,z=-x*35)
+            loft('Triangle'+side,[(0,.25,.18,0,0),(.13,.21,.15,0,0),(.38,.11,.08,0,0),(.53,.012,.014,0,0)],fur,ear,segments=20)
+            soft('EarInner'+side,(0,.19,.133),(.21,.32,.045),'pink',ear,.7)
+            for k in range(2):
+                tilt(soft('Whisker'+side+str(k),(x*1.75,-.16-k*.075,.56),(.30,.025,.022),'brown',head),z=x*(22+k*19))
+        else:
+            ear.location=coord((x*1.9,.27,-.04));tilt(ear,z=x*37)
+            soft('CowEar'+side,(0,0,0),(.54,.25,.31),fur,ear,.85)
+            soft('CowInner'+side,(0,0,.13),(.31,.14,.06),'pink',ear)
+            horn=empty('Horn'+side,(x*.95,.52,-.03),head);tilt(horn,z=-x*48)
+            loft('HornTip'+side,[(0,.14,.12,0,0),(.15,.10,.09,0,0),(.29,.04,.04,0,0),(.34,.008,.008,0,0)],'sand',horn,segments=16)
+            soft('Nostril'+side,(x*.55,-.20,.65),(.08,.07,.05),'brown',head)
+            soft('Spot'+side,(x*1.9,.64,.04),(.24,.56,.58),'brown',body,.9)
+    if kind!='cow':
+        soft('Nose',(0,-.09,.65),(.16,.11,.09),'brown',head,.7)
+        soft('Mouth',(0,-.29,.625),(.13,.035,.025),'brown',head)
+    tail=empty('Tail',(0,.64,-.52),body)
+    if kind in ('dog','cat'):
+        loft('TailForm',[(0,.13,.12,0,0),(.24,.14,.12,.02,-.08),(.52,.105,.09,.08,-.13),(.78,.06,.06,.14,-.10),(.88,.012,.012,.17,-.07)],fur,tail,segments=16)
+        tilt(tail,x=-30)
+    else:soft('TailForm',(0,0,-.04),(.44,.45,.44),fur,tail,.75)
+    export(kind)
+def house():
+    reset();r=empty('Cottage')
+    block('Walls',(0,.78,0),(2.35,1.56,1.85),'cream',r,.14)
+    # Continuous sculpted roof with thick rolled eaves.
+    for sign in (-1,1):
+        tilt(block('Roof'+str(sign),(sign*.58,1.77,0),(1.51,.22,2.18),'rose',r,.11),z=-sign*29)
+        for z in (-.7,0,.7):
+            tilt(block('RoofSeam'+str(sign)+str(z),(sign*.60,1.88,z),(1.45,.055,.05),'pink',r,.02),z=-sign*29)
+    block('Chimney',(.65,1.95,-.32),(.32,.68,.40),'wood',r,.065)
+    block('Door',(0,.48,.96),(.53,.90,.10),'wood',r,.15)
+    soft('Handle',(.15,.45,1.04),(.09,.09,.07),'yellow',r)
+    for x in (-.76,.76):
+        block('WindowFrame'+str(x),(x,1.02,.97),(.53,.55,.09),'white',r,.09)
+        block('Window'+str(x),(x,1.02,1.025),(.40,.42,.045),'blue',r,.07)
+        block('Mullion'+str(x),(x,1.02,1.06),(.045,.43,.045),'white',r,.01)
+        block('WindowBox'+str(x),(x,.73,1.06),(.56,.14,.25),'wood',r,.05)
+        for k in range(3):soft('Flower'+str(x)+str(k),(x-.16+.16*k,.85,1.12),(.16,.16,.15),['pink','yellow','leaf'][k],r)
+    export('cottage')
+def tree():
+    reset();r=empty('Tree')
+    loft('Trunk',[(0,.20,.19,0,0),(.18,.18,.16,0,0),(.57,.13,.12,.02,0),(1.12,.10,.10,.04,0),(1.45,.06,.06,.07,0)],'wood',r,segments=16)
+    crown=empty('Crown',(0,1.58,0),r)
+    for j,(p,sz,c) in enumerate([((0,0,0),(1.64,1.62,1.47),'leaf'),((-.47,.04,.14),(1.06,1.16,1.03),'leaf2'),((.44,-.06,.08),(1.10,1.12,1.07),'leaf'),((.06,.45,-.03),(1.10,1.11,1.08),'leaf2')]):
+        soft('Canopy'+str(j),p,sz,c,crown,.79)
+    export('tree')
+def fruit(kind):
+    reset();r=empty('Fruit')
+    c={'apple':'red','pear':'yellow','orange':'orange'}[kind]
+    if kind=='pear':
+        profile=[(-.25,.04,.04,0,0),(-.21,.17,.16,0,0),(-.10,.245,.23,0,0),(.04,.22,.21,0,0),(.17,.13,.13,0,0),(.25,.07,.07,0,0),(.27,.025,.025,0,0)]
+    else:
+        profile=[(-.24,.045,.045,0,0),(-.21,.15,.15,0,0),(-.12,.23,.23,0,0),(.04,.25,.25,0,0),(.17,.21,.21,0,0),(.23,.11,.11,0,0),(.225,.03,.03,0,0)]
+    loft('FruitSkin',profile,c,r,segments=24)
+    if kind!='orange':tilt(soft('Stem',(0,.29,0),(.065,.17,.065),'wood',r),z=-14)
+    tilt(soft('Leaf',(.095,.28,.025),(.23,.072,.10),'leaf',r,.85),z=18)
+    export(kind)
+def prop(kind):
+    reset();r=empty('Prop')
+    if kind=='plant':
+        loft('Pot',[(0,.30,.30,0,0),(.08,.32,.32,0,0),(.44,.43,.43,0,0),(.51,.43,.43,0,0)],'rose',r,segments=24)
+        loft('Soil',[(.50,.38,.38,0,0),(.52,.38,.38,0,0)],'brown',r,segments=24)
+        for i in range(5):
+            a=(i-2)*.34
+            tilt(soft('Leaf'+str(i),(a,.92+(.2 if i==2 else 0),.02),(.37,.84,.17),'leaf' if i%2 else 'leaf2',r,.75),z=-a*80)
+    elif kind=='crayon':
+        loft('Body',[(-.72,.23,.23,0,0),(-.66,.31,.31,0,0),(.59,.31,.31,0,0),(.66,.27,.27,0,0)],'blue',r)
+        loft('Tip',[(.65,.27,.27,0,0),(.98,.04,.04,0,0),(1.02,.008,.008,0,0)],'blue',r)
+        loft('Paper',[(-.53,.319,.319,0,0),(.36,.319,.319,0,0)],'cream',r)
+        for y in (-.44,.27):loft('Stripe'+str(y),[(y,.322,.322,0,0),(y+.05,.322,.322,0,0)],'blue',r)
+    elif kind=='toy':
+        block('Base',(0,.22,0),(.78,.42,.64),'wood',r,.10)
+        block('Cabin',(-.12,.53,0),(.43,.43,.57),'rose',r,.10)
+        for x in (-.25,.25):
+            for z in (-.36,.36):
+                soft('Wheel'+str(x)+str(z),(x,.13,z),(.26,.26,.12),'brown',r,.70)
+        block('Window',(-.12,.55,.30),(.27,.23,.05),'blue',r,.04)
+    elif kind=='circle':
+        loft('Piece',[(-.24,.65,.65,0,0),(-.20,.72,.72,0,0),(.20,.72,.72,0,0),(.24,.65,.65,0,0)],'rose',r)
+    elif kind=='square':
+        block('Piece',(0,0,0),(1.36,.48,1.36),'blue',r,.12)
+    elif kind=='triangle':
+        # Genuine triangle with rounded bevels, not a cone.
+        vs=[(cos(pi/2+2*pi*i/3)*.87,y,sin(pi/2+2*pi*i/3)*.87) for y in (-.24,.24) for i in range(3)]
+        o=mesh('Piece',vs,[(0,1,2),(5,4,3),(0,3,4,1),(1,4,5,2),(2,5,3,0)],'green',r)
+        bpy.context.view_layer.objects.active=o;bpy.ops.object.select_all(action='DESELECT');o.select_set(True)
+        b=o.modifiers.new('Rounded','BEVEL');b.width=.075;b.segments=3;bpy.ops.object.modifier_apply(modifier=b.name)
+    elif kind=='puzzle':
+        # Single continuous jigsaw silhouette from a rounded outline with one tab.
+        outline=[(-.75,-.63),(.64,-.63),(.76,-.48),(.76,-.23),(.94,-.26),(1.08,-.14),(1.10,.08),(.94,.24),(.76,.22),(.76,.48),(.62,.63),(-.62,.63),(-.75,.48)]
+        vs=[(x,y,z) for y in (-.20,.20) for x,z in outline];n=len(outline)
+        fs=[tuple(range(n)),tuple(reversed(range(n,2*n)))]+[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]
+        o=mesh('Piece',vs,fs,'blue',r)
+        bpy.context.view_layer.objects.active=o;bpy.ops.object.select_all(action='DESELECT');o.select_set(True)
+        b=o.modifiers.new('Rounded','BEVEL');b.width=.075;b.segments=3;bpy.ops.object.modifier_apply(modifier=b.name)
+    elif kind=='card':
+        block('Frame',(0,0,0),(1.72,1.76,.25),'cream',r,.14)
+        block('Back',(0,0,.15),(1.42,1.47,.08),'blue',r,.09)
+        soft('Medallion',(0,0,.21),(.64,.64,.06),'white',r,.70)
+        soft('Center',(0,0,.25),(.30,.30,.05),'yellow',r,.75)
+    export(kind)
+for k in ('rabbit','dog','cat','cow'):animal(k)
+house();tree()
+for k in ('apple','pear','orange'):fruit(k)
+for k in ('plant','crayon','toy','circle','square','triangle','puzzle','card'):prop(k)
+# Human-readable asset manifest; Blender mesh data is independently inspected by tests.
+(OUT/'manifest.json').write_text(json.dumps({'version':1,'style':'warm matte sculpted toy','models':sorted(x.stem for x in OUT.glob('*.glb'))},indent=2))

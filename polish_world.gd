@@ -8,12 +8,12 @@ func build(index: int):
 	if not changed or not is_instance_valid(stage):
 		return
 	for env_node in stage.find_children("*","WorldEnvironment",true,false):
-		env_node.environment.ambient_light_color = Color("fff4e8")
-		env_node.environment.ambient_light_energy = 0.38
+		env_node.environment.ambient_light_color = Color(0.70,0.75,0.78)
+		env_node.environment.ambient_light_energy = 0.32
 	for light in stage.find_children("*","DirectionalLight3D",true,false):
-		light.light_color = Color("fff0db")
-		light.light_energy = 0.68
-		light.shadow_blur = 1.5
+		light.light_color = Color(0.99,0.98,0.96)
+		light.light_energy = 0.54
+		light.shadow_blur = 1.0
 
 func begin_free(index: int):
 	super.begin_free(index)

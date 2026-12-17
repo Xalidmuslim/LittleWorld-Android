@@ -10,7 +10,7 @@ func capture(name: String):
 	if image == null or image.is_empty() or image.get_width() < 600:
 		failures += 1
 		return
-	if name == "01-map" or name in ["zone-00","zone-01","zone-02","zone-03","zone-07"]:
+	if name == "01-map" or name.begins_with("free-") or name in ["zone-00","zone-01","zone-02","zone-03","zone-07"]:
 		var near_white = 0
 		var samples = 0
 		for y in range(0,image.get_height(),8):
